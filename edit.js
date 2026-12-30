@@ -132,24 +132,22 @@ const dayMenu = (e, d) => openMenu(e, [mi('시간순으로 정렬', () => sortDa
 let pane = 'info', found = [], findMsg = '', findQ = '', findNo = 0, locFor = null, locRes = [], pinFor = null;
 async function lookup(params, cat) {
   const no = ++findNo; found = []; findMsg = '찾는 중…'; sideDays(curTrip()); drawPins();
-  try { let r = await search(params); if (no !== findNo) return; if (cat) { r = tidy(r, cat); r.forEach(x => x.cat = cat); } found = r; findMsg = r.length ? '' : '결과가 없어요. 도시 이름을 함께 넣거나 지도를 옮겨 다시 찾아보세요.'; } catch { if (no !== findNo) return; findMsg = '검색하지 못했어요. 잠시 뒤 다시 해 보세요.'; }
+  try { let r = await search(params); if (no !== findNo) return; if (cat) r = tidy(r, cat); found = r; findMsg = r.length ? '' : '결과가 없어요. 도시 이름을 함께 넣거나 지도를 옮겨 다시 찾아보세요.'; } catch (e) { if (no !== findNo) return; findMsg = findErr(e); }
   if (route[0] !== 'trip') return; sideDays(curTrip());
-  if (found.length && !cat && map) { const lo = found.map(r => r.lng), la = found.map(r => r.lat); map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: 40, maxZoom: 14, duration: 0 }); } drawPins();
+  if (found.length && !cat && map) map.fit(found, 40, 14); drawPins();
 }
-const NEAR = { eat: '[restaurant]', see: '[attraction]', stay: '[hotel]', shop: '[mall]' };
-function findNear(cat) { if (!map) return toast('지도를 불러온 뒤에 쓸 수 있어요'); findQ = ''; lookup({ q: NEAR[cat], limit: 40, bounded: 1, viewbox: box4(map.getBounds()) }, cat); }
+function findNear(cat) { if (!map) return toast('지도를 불러온 뒤에 쓸 수 있어요'); findQ = ''; lookup({ cat, near: map.box() }, cat); }
 function openFind(cat) { pane = 'find'; sideDays(curTrip()); $('#findIn')?.focus(); if (cat) findNear(cat); }
-const toItem = r => ({ cat: r.cat, name: r.name.slice(0, 100), lat: r.lat, lng: r.lng });
-function addFound(r) { insert(day, [toItem(r)]); done(`'${r.name.slice(0, 20)}' day ${day + 1}에 넣었어요`); }
+function addFound(r, d = day, to) { named(r, () => { const i = toItem(r); insert(d, [i], to); done(`'${i.name.slice(0, 20)}' day ${d + 1}에 넣었어요`); }); }
 function findPane() {
-  const go2 = () => { const q = findQ.trim(); if (!q) return; const c = parseCoords(q); if (c) { found = [{ name: c.name || '붙여넣은 위치', addr: '', cat: guess(c.name), lat: c.lat, lng: c.lng }]; findMsg = ''; sideDays(curTrip()); return drawPins(); } lookup({ q, ...(map ? { viewbox: box4(map.getBounds()) } : {}) }); };
+  const go2 = () => { const q = findQ.trim(); if (!q) return; const c = parseCoords(q); if (c) { found = [{ name: c.name || '붙여넣은 위치', addr: '', cat: guess(c.name), lat: c.lat, lng: c.lng }]; findMsg = ''; sideDays(curTrip()); return drawPins(); } lookup({ q, ...(map ? { near: map.box() } : {}) }); };
   return h('section', { class: 'find2' }, h('div', { class: 'fbar' }, h('input', { id: 'findIn', type: 'search', placeholder: '장소 이름이나 구글 지도 주소', 'aria-label': '장소 찾기', value: findQ, oninput: e => findQ = e.target.value, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) go2(); } }), h('button', { class: 'btn main', onclick: go2 }, '찾기')),
     h('div', { class: 'fchips' }, h('span', {}, '지도 주변'), Object.keys(NEAR).map(k => h('button', { class: 'btn', onclick: () => findNear(k) }, CATS[k][0]))), h('p', { class: 'more' }, findMsg || (found.length ? `날짜 칸으로 끌어 놓거나 +를 누르면 day ${day + 1}에 들어가요.` : '찾은 장소를 날짜 칸으로 끌어 넣을 수 있어요.')),
     found.map(r => h('div', { class: 'fr', draggable: 'true', ...glow(r), ondragstart: e => { drag = { add: r }; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', r.name); }, ondragend: endDrag }, h('span', { class: 'no', style: catColor(r.cat) }, svg(CATS[r.cat][2])), h('span', { class: 'tx' }, h('b', {}, r.name), h('small', {}, r.addr || CATS[r.cat][0])), h('button', { class: 'plus', 'aria-label': `${r.name} day ${day + 1}에 추가`, onclick: () => addFound(r) }, '+'))));
 }
 function locPane(i) { // 위치 없이 적은 일정에 위치 붙이기
-  const set = p => { const x = curTrip().items.find(v => v.id === i.id); if (!x || x.del) return; Object.assign(x, { lat: p.lat, lng: p.lng, u: tick(x) }); locFor = pinFor = null; fitKey = ''; save(); done('위치를 넣었어요'); };
-  const look = async () => { locFor = i.id; locRes = null; sideDays(curTrip()); let r = []; try { r = await search({ q: i.name, limit: 6, ...(map ? { viewbox: box4(map.getBounds()) } : {}) }); } catch { toast('검색하지 못했어요'); } if (locFor === i.id) { locRes = r; sideDays(curTrip()); } };
+  const set = p => { const x = curTrip().items.find(v => v.id === i.id); if (!x || x.del) return; delete x.pid; delete x.gt; Object.assign(x, geoOf(p), { u: tick(x) }); locFor = pinFor = null; fitKey = ''; save(); done('위치를 넣었어요'); };
+  const look = async () => { locFor = i.id; locRes = null; sideDays(curTrip()); let r = []; try { r = await search({ q: i.name, ...(map ? { near: map.box() } : {}) }); } catch (e) { toast(findErr(e)); } if (locFor === i.id) { locRes = r.slice(0, 6); sideDays(curTrip()); } };
   pinSet = set;
   return h('div', { class: 'loc2' }, h('div', { class: 'acts' }, h('button', { class: 'btn main', onclick: look }, '위치 찾기'), h('button', { class: 'btn', onclick: () => { pinFor = i.id; toast('지도에서 위치를 누르세요'); } }, '지도에서 찍기')),
     locFor === i.id && (locRes ? locRes.length ? locRes.map(r => h('button', { class: 'cand', onclick: () => set(r) }, h('b', {}, r.name), h('small', {}, r.addr))) : h('p', { class: 'more' }, '찾지 못했어요. 이름을 고치거나 지도에서 찍어 주세요.') : h('p', { class: 'more' }, '찾는 중…')));
@@ -161,7 +159,7 @@ function mapPick(p) { if (!wide.matches || route[0] !== 'trip' || !pinFor || pin
 function endDrag() { drag = null; document.querySelector('.dropline')?.remove(); document.querySelectorAll('.drag,.swapto').forEach(e => e.classList.remove('drag', 'swapto')); }
 const dropAt = (box, y) => [...box.querySelectorAll('.it')].filter(e => !drag?.ids?.includes(e.dataset.it)).find(e => { const r = e.getBoundingClientRect(); return y < r.top + r.height / 2; });
 const dropZone = (d, box) => ({ ondragover: e => { if (!drag) return; e.preventDefault(); e.dataTransfer.dropEffect = drag.add ? 'copy' : 'move'; if (drag.day != null) { document.querySelectorAll('.swapto').forEach(x => x.classList.remove('swapto')); if (drag.day !== d) box.parentNode.classList.add('swapto'); return; } const b = dropAt(box, e.clientY), line = document.querySelector('.dropline') || h('div', { class: 'dropline' }); b ? b.before(line) : box.append(line); },
-  ondrop: e => { if (!drag) return; e.preventDefault(); const g = drag, to = dropAt(box, e.clientY)?.dataset.it; endDrag(); if (g.day != null) swapDays(g.day, d); else if (g.add) { insert(d, [toItem(g.add)], to); done(`'${g.add.name.slice(0, 20)}' day ${d + 1}에 넣었어요`); } else moveItems(g.ids, d, to); } });
+  ondrop: e => { if (!drag) return; e.preventDefault(); const g = drag, to = dropAt(box, e.clientY)?.dataset.it; endDrag(); if (g.day != null) swapDays(g.day, d); else if (g.add) addFound(g.add, d, to); else moveItems(g.ids, d, to); } });
 
 /* 단축키·복사·붙여넣기 */
 const typing = e => e.target.closest?.('input,textarea,select,[contenteditable]'), onBoard = () => wide.matches && route[0] === 'trip' && !$('#sheet').open;

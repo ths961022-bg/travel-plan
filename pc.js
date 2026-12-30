@@ -54,7 +54,7 @@ function sideDays(t) {
   const head = (n, sub, r, go2 = '전체 보기') => h('h3', {}, n, h('span', {}, sub), h('button', { onclick: () => go(r + '/' + t.id) }, go2));
   const input = h('input', { id: 'wCheck', placeholder: '준비물 추가 후 Enter', 'aria-label': '준비물 추가', maxlength: 100, onkeydown: e => { const v = input.value.trim(); if (e.key !== 'Enter' || e.isComposing || !v) return; input.value = ''; const T = curTrip(); putItem(T, null, { cat: 'check', name: v, done: false, order: Math.max(0, ...ex(T, 'check').map(k => k.order)) + 1 }); save(); $('#wCheck')?.focus(); } });
   const big = document.body.classList.contains('bigmap');
-  side.replaceChildren(...[h('div', { class: 'mapcap' }, h('b', {}, `day ${day + 1} · ${md(x)}/${wd(x)}`), h('button', { onclick: () => { document.body.classList.toggle('bigmap'); fitKey = ''; map?.resize(); sideDays(curTrip()); drawMap(); } }, big ? '지도 작게' : '지도 크게')), h('div', { class: 'ptabs' }, [['info', '여행 정보'], ['find', '장소 찾기']].map(([k, n]) => h('button', { 'aria-pressed': String(pane === k), onclick: () => { pane = k; sideDays(curTrip()); drawPins(); if (k === 'find') $('#findIn').focus(); } }, n))),
+  side.replaceChildren(...[h('div', { class: 'mapcap' }, h('b', {}, `day ${day + 1} · ${md(x)}/${wd(x)}`), h('button', { onclick: () => { document.body.classList.toggle('bigmap'); fitKey = ''; sideDays(curTrip()); drawMap(); } }, big ? '지도 작게' : '지도 크게')), h('div', { class: 'ptabs' }, [['info', '여행 정보'], ['find', '장소 찾기']].map(([k, n]) => h('button', { 'aria-pressed': String(pane === k), onclick: () => { pane = k; sideDays(curTrip()); drawPins(); if (k === 'find') $('#findIn').focus(); } }, n))),
     i && h('section', { class: 'pick' }, h('button', { class: 'del', 'aria-label': '닫기', onclick: () => { focusId = null; selIds.clear(); fitKey = ''; sideDays(curTrip()); drawMap(); } }, '×'), h('b', {}, i.name), h('p', {}, [`day ${i.day + 1}`, i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('div', { class: 'memo' }, links(i.memo)),
       h('div', { class: 'acts' }, hasLoc(i) && wayBtn(t, i, 'btn main', '길찾기'), h('button', { class: 'btn', onclick: () => { const v = curTrip().items.find(y => y.id === i.id); if (v && !v.del) itemSheet(v); } }, '이름·시간·메모 수정')), !hasLoc(i) && locPane(i)),
     ...(pane === 'find' ? [findPane()] : [
@@ -72,7 +72,7 @@ function openPlace(i) {
   day = i.day; focusId = i.id; if (!selIds.has(i.id)) selIds = new Set([i.id]); sideDays(curTrip()); drawMap(); $('#mapSide').scrollTop = 0;
   if (!map || !hasLoc(i)) return;
   const g = pinGroups(places(curTrip(), day).filter(x => hasLoc(x.i))).find(g => g.ps.some(p => p.i.id === i.id));
-  map.easeTo({ center: [i.lng, i.lat], ...(g.ps.length > 1 ? { zoom: Math.max(15, map.getZoom()) } : {}), duration: 400 });
+  map.ease(i, g?.ps.length > 1 ? Math.max(15, map.getZoom()) : 0);
 }
 // 목록에 마우스를 올리면 지도에서 그 핀이 커진다.
 const glow = id => ({ onmouseenter: () => lit(id, true), onmouseleave: () => lit(id, false) });

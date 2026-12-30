@@ -29,7 +29,7 @@ document.addEventListener('visibilitychange', () => {
 function placeSheet(i) {
   const t = curTrip(), x = dt(t.start, i.day);
   openSheet(h('h2', {}, i.name), h('p', { class: 'meta' }, [`day ${i.day + 1} · ${md(x)}/${wd(x)}`, i.time, CATS[i.cat][0]].filter(Boolean).join(' · ')), i.memo && h('div', { class: 'memo' }, links(i.memo)),
-    hasLoc(i) ? h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => { sheet.close(); day = i.day; focusId = i.id; if (wide.matches) { drawMap(); map?.easeTo({ center: [i.lng, i.lat], zoom: 15 }); } else if (route[0] === 'map') render(); else go('map/' + t.id); } }, '지도에서 보기'), wayBtn(t, i, 'cta', '길찾기')) : h('p', {}, '위치가 없는 장소라 길찾기를 열 수 없어요.'),
+    hasLoc(i) ? h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => { sheet.close(); day = i.day; focusId = i.id; if (wide.matches) { drawMap(); map?.ease(i, 15); } else if (route[0] === 'map') render(); else go('map/' + t.id); } }, '지도에서 보기'), wayBtn(t, i, 'cta', '길찾기')) : h('p', {}, '위치가 없는 장소라 길찾기를 열 수 없어요.'),
     h('button', { class: 'opt mid', onclick: () => { const v = curTrip().items.find(y => y.id === i.id); if (!v || v.del) { sheet.close(); return toast('이미 삭제된 장소입니다'); } itemSheet(v); } }, '이름·시간·메모 수정'));
 }
 
@@ -59,7 +59,7 @@ function installCard() {
 function pinGroups(ps) {
   const out = [];
   for (const p of ps) {
-    const c = map.project([p.i.lng, p.i.lat]), g = out.find(g => Math.hypot(g.c.x - c.x, g.c.y - c.y) < 28);
+    const c = map.project(p.i), g = out.find(g => Math.hypot(g.c.x - c.x, g.c.y - c.y) < 28);
     if (g) g.ps.push(p); else out.push({ c, ps: [p] });
   }
   return out;
@@ -68,5 +68,5 @@ const groupLabel = ns => ns.at(-1) - ns[0] === ns.length - 1 ? `${ns[0]}–${ns.
 function openGroup(ps) {
   const la = ps.map(p => p.i.lat), lo = ps.map(p => p.i.lng), a = [Math.min(...lo), Math.min(...la)], b = [Math.max(...lo), Math.max(...la)];
   if (map.getZoom() >= 17.5 || Math.max(b[0] - a[0], b[1] - a[1]) < 2e-4) return focusPlace(ps[0].i); // 같은 자리라 확대해도 나뉘지 않는다
-  map.fitBounds([a, b], { padding: Math.min(70, mapEl.offsetWidth / 5), maxZoom: 18, duration: 400 });
+  map.fit(ps.map(p => p.i), Math.min(70, mapEl.offsetWidth / 5), 18);
 }

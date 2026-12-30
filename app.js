@@ -10,7 +10,7 @@ const CATS = {
   move: ['교통', '--see', 'M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 11h14M8 21l1.500-4m6.500 4-1.500-4']
 };
 const catColor = c => `--c:var(${(CATS[c] || CATS.see)[1]})`;
-const ICON = { home: 'M4 11l8-7 8 7M6 9.500V20h12V9.500M10 20v-6h4v6', back: 'M20 12H4m7-7-7 7 7 7', share: 'M12 15V3m-4 4 4-4 4 4M4 13v7h16v-7', map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14',
+const ICON = { jet: 'M21 16v-2l-8-5V3.500a1.500 1.500 0 0 0-3 0V9l-8 5v2l8-2.500V19l-2 1.500V22l3.500-1 3.500 1v-1.500L13 19v-5.500z', back: 'M20 12H4m7-7-7 7 7 7', share: 'M12 15V3m-4 4 4-4 4 4M4 13v7h16v-7', map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14',
   menu: 'M4 6h16M4 12h16M4 18h16', plane: 'M3 13l18-9-6 17-4-7zM11 14l10-10', down: 'M5 9l7 7 7-7', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm5-2 5 5', route: 'M9 21V9h9m-4-4 4 4-4 4M9 9V4',
   locate: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 2v5m0 10v5M2 12h5m10 0h5', grip: 'M5 9h14M5 15h14' };
 function svg(d) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; }
@@ -49,7 +49,8 @@ function clean(t) {
       if (cat === 'check') o.done = !!i.done;
       if (cat === 'talk') Object.assign(o, { by: id(i.by), at: stamp(i.at) });
       if (cat === 'cost') Object.assign(o, { amt: Math.max(0, num(i.amt)), cur: Object.hasOwn(CURS, i.cur) ? i.cur : 'KRW', rate: num(i.rate) > 0 ? i.rate : 1, type: Object.hasOwn(COST, i.type) ? i.type : 'etc', payer: id(i.payer), who: (Array.isArray(i.who) ? i.who : []).map(id).filter(Boolean).slice(0, 50), date: ymd(i.date), detail: str(i.detail, 100), done: !!i.done });
-      if (geo(i)) { o.lat = i.lat; o.lng = i.lng; } return o;
+      if (/^[\w-]{10,300}$/.test(i.pid)) Object.assign(o, { pid: i.pid, gt: stamp(i.gt) }); // 구글 장소 번호와 좌표를 받은 때
+      if (geo(i) && !(o.pid && Date.now() - o.gt > 30 * 864e5)) { o.lat = i.lat; o.lng = i.lng; } return o; // 구글 좌표는 30일까지만 둔다
     }) };
 }
 let state = { trips: [] };
@@ -92,30 +93,24 @@ function prevOf(t, i) { const p = places(t, i.day).map(x => x.i).filter(hasLoc);
 /* ---------- 지도 ---------- */
 let map, mapReady = false, marks = [], fitKey = '', focusId = null, meMark;
 const mapEl = $('#map');
-async function startMap() {
-  if (!window.maplibregl) { mapEl.textContent = '지도를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; return; }
+let mapBusy = false;
+function mapDown(m) { marks.forEach(x => x.remove()); marks = []; map = null; mapReady = false; fitKey = ''; mapEl.replaceChildren(h('p', { class: 'mapoff' }, m)); }
+async function startMap() { // 지도를 여는 횟수가 사용량이 되므로 여행을 처음 열 때 한 번만 만든다
+  if (map || mapBusy || mapOff) return; mapBusy = true;
   try {
-    const style = await (await fetch('https://tiles.openfreemap.org/styles/bright')).json();
-    for (const l of style.layers) if (JSON.stringify(l.layout?.['text-field'] ?? '').includes('name')) l.layout['text-field'] = ['coalesce', ['get', 'name:ko'], ['get', 'name:latin'], ['get', 'name']];
-    for (const l of style.layers) if (l.id === 'label_other') l.minzoom = 16; // 동네 이름은 크게 확대했을 때만 보인다.
-    map = new maplibregl.Map({ container: mapEl, style, center: [127.9, 36.3], zoom: 5, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true } });
-    map.touchZoomRotate.disableRotation(); map.on('zoomend', drawPins);
-    map.on('load', () => {
-      map.addSource('path', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({ id: 'path', type: 'line', source: 'path', paint: { 'line-color': '#555', 'line-width': 2, 'line-dasharray': [2, 2] } });
-      mapReady = true; drawMap();
-      mapEl.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'); // 출처는 ⓘ를 누르면 펼쳐진다.
-    });
-    map.on('click', e => { mapPick(e.lngLat.wrap()); if (add?.mode === 'mine') { const p = e.lngLat.wrap(); add.pt = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) }; drawMap(); mineState(); } });
-    new ResizeObserver(() => { map.resize(); if (mapEl.offsetWidth) drawMap(); }).observe(mapEl);
-    drawMap();
-  } catch { mapEl.textContent = '지도를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; }
+    await loadGoogle(); mapEl.replaceChildren(); map = new TripMap(mapEl); mapReady = true; map.on('zoom_changed', drawPins);
+    map.on('click', e => { const p = { lat: +e.latLng.lat().toFixed(6), lng: +e.latLng.lng().toFixed(6) }; mapPick(p); if (add?.mode === 'mine') { add.pt = p; drawMap(); mineState(); } });
+    drawMap(); const t = curTrip(); if (t) freshen(t); if (route[0] === 'add' && route[3] && !add.mode) nearby(route[3], true);
+  } catch { mapDown('지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요. 일정은 그대로 볼 수 있어요.'); }
+  mapBusy = false;
 }
+new ResizeObserver(() => { if (mapEl.offsetWidth) drawMap(); }).observe(mapEl);
+addEventListener('online', () => { if (curTrip()) startMap(); });
 function hostMap(el) { (wide.matches && document.body.classList.contains('withmap') ? $('#sideHost') : el || $('#mapStore')).append(mapEl); }
 function mark(p, label, cat, big, onclick, title, cls = '', ids = []) {
   const el = h('div', { class: `pin ${big ? 'big' : cls}`, style: catColor(cat), title }, label);
   if (onclick) el.onclick = e => { e.stopPropagation(); onclick(); };
-  const m = new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map); m.ids = ids; marks.push(m);
+  const m = map.pin(el, p); m.ids = ids; marks.push(m);
 }
 function drawMap() {
   if (!map) return;
@@ -123,7 +118,7 @@ function drawMap() {
 }
 function drawPins() {
   marks.forEach(m => m.remove()); marks = [];
-  const t = curTrip(); if (!t || !mapEl.offsetWidth) return;
+  const t = curTrip(); if (!map || !t || !mapEl.offsetWidth) return;
   for (const { ps } of pinGroups(places(t, day).filter(x => hasLoc(x.i)))) {
     const { i, no } = ps[0];
     if (ps.length === 1) { mark(i, String(no), i.cat, i.id === focusId, add ? null : () => focusPlace(i), i.name, '', [i.id]); continue; }
@@ -139,7 +134,7 @@ function drawPins() {
 function fitMap() {
   const t = curTrip(); if (!t) return;
   const ps = places(t, day).filter(x => hasLoc(x.i));
-  if (mapReady) map.getSource('path').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ps.length > 1 ? ps.map(x => [x.i.lng, x.i.lat]) : [] } });
+  map.path(ps.length > 1 ? ps.map(x => x.i) : []);
   let pts = ps.map(x => x.i), key = [['add', 'map'].includes(route[0]) ? route[0] : 'trip', t.id, day, pts.map(p => p.id + p.lat + p.lng), wide.matches].join();
   if (add) {
     key = ['add', t.id, add.fit].join();
@@ -149,11 +144,10 @@ function fitMap() {
   fitKey = key;
   if (!pts.length) {
     const c = live(t).filter(hasLoc).sort((a, b) => Math.abs(a.day - day) - Math.abs(b.day - day))[0] || t.cities[0];
-    if (c) map.jumpTo({ center: [c.lng, c.lat], zoom: 12 });
+    if (c) map.jump(c, 12);
     return;
   }
-  const la = pts.map(p => p.lat), lo = pts.map(p => p.lng);
-  map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: wide.matches ? 70 : Math.min(60, mapEl.offsetHeight / 5), maxZoom: 15, duration: 0 });
+  map.fit(pts, wide.matches ? Math.min(70, mapEl.offsetHeight / 5) : Math.min(60, mapEl.offsetHeight / 5), 15);
 }
 function focusPlace(i) {
   focusId = i.id; drawMap(); if (wide.matches) sideDays(curTrip());
@@ -161,10 +155,11 @@ function focusPlace(i) {
   c?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
 }
 function locate() {
+  if (!map) return toast('지도를 불러온 뒤에 쓸 수 있어요');
   if (!navigator.geolocation) return toast('이 기기에서는 현재 위치를 쓸 수 없습니다');
   navigator.geolocation.getCurrentPosition(p => {
-    const c = [p.coords.longitude, p.coords.latitude];
-    meMark?.remove(); meMark = new maplibregl.Marker({ element: h('div', { class: 'me' }) }).setLngLat(c).addTo(map); map.easeTo({ center: c, zoom: 15 });
+    const c = { lat: p.coords.latitude, lng: p.coords.longitude }; if (!map) return;
+    meMark?.remove(); meMark = map.pin(h('div', { class: 'me' }), c); map.ease(c, 15);
   }, () => toast('현재 위치를 가져오지 못했습니다. 위치 권한을 확인하세요.'), { timeout: 10000 });
 }
 const locBtn = () => h('button', { class: 'loc', 'aria-label': '현재 위치', onclick: locate }, svg(ICON.locate));
@@ -210,12 +205,15 @@ function render() {
   hostMap(host); if (t && wide.matches) afterBoard(t); sideDays(t);
   const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')]; if (to == null && r === 'trip' && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (r === 'trip') n.onscroll = spy; }
   if (r === 'map') cardSpy(); if (r === 'trip') markDay();
-  map?.resize(); drawMap(); rebase();
+  if (t && !EXTRA_SCREENS[r]) startMap(); drawMap(); rebase(); if (t) freshen(t);
 }
 wide.onchange = render;
 const bar = (parent, ...rest) => h('div', { class: 'bar' }, parent != null && icon('back', '뒤로', () => back(parent)), ...rest);
-const homeBtn = () => h('button', { class: 'brand', 'aria-label': '여행이야기 홈으로', title: '홈으로', onclick: () => go('') }, svg(ICON.home), '여행이야기');
-const dayChips = (t, pick) => [...Array(dayCount(t)).keys()].map(d => h('button', { 'aria-pressed': String(d === day), onclick: () => pick(d) }, 'day' + (d + 1)));
+// 타이틀 글씨: Dongle 글꼴(OFL)의 '여행'과 '이야기'를 그림으로 바꾼 것
+const TITLE = ['M103.4 0L106.4 0.2L108.2 1.1L109.5 2.4L110.5 4.2L110.8 6.1L110.8 11.8L111.9 13.2L112.5 13.5L122.5 13.5L124.6 13.8L126.4 14.7L127.4 15.7L128.4 17.6L128.7 19.4L128 22.4L126.6 24.2L125.2 25.3L121.4 26L122.9 29.4L123.2 33L122.6 37.2L122 39.1L120.2 42.4L117 45.8L114 47.9L110.4 49.5L106.1 50.3L104 50.4L100.7 50.1L96.7 48.9L92.2 46.2L89.3 43.3L86.9 39.4L85.7 35.1L85.7 30.3L86.9 26L84.3 25.6L82.8 25L81.2 23.3L80.2 20.9L80.2 18.2L80.5 17L81.8 15.1L83.4 14.1L86.1 13.5L96.1 13.5L97.3 12.9L98.1 11.2L98.1 4.8L98.4 3.9L99 2.7L101 0.8zM60.5 2.4L64 2.3L65.8 2.9L67.7 4.5L68.7 7L68.7 55.4L67.2 58.4L65.2 59.8L62.5 60.4L59.8 59.7L57.2 57.5L56.3 55.4L56.3 48.7L56 47.2L54.6 45.9L53.7 45.6L52.2 45.6L46.8 45.3L45 44.3L43.6 43L43 41.8L42.7 40L43 37.8L44.5 35.7L46.5 34.7L54 34.4L55.3 33.8L56 32.7L56.3 31.5L56 26.3L54.6 25L52.8 24.7L47.7 24.7L45.3 23.8L43.6 22.1L43 20.9L42.7 19.1L43 17L44.5 14.8L46.5 13.8L53.7 13.5L54.9 12.9L55.9 11.8L56.2 10.9L56.3 7.3L57 5.1L58.6 3.3zM138.6 7.3L142.1 7.4L143.3 8L145 10L145.9 13.3L145.9 22.7L146.5 24.5L147.9 25.6L152.1 25.5L153.5 24.2L154.1 22.4L154.1 13.6L154.4 11.5L155.3 9.4L156.4 8.3L157.9 7.5L159.4 7.2L162.4 7.4L165 9.1L166.1 11.2L166.5 13.6L166.5 53.6L166.2 55.7L164.9 58.1L162.7 59.8L161.5 60.1L158.8 60.1L157.1 59.3L155 57.2L154.2 54.2L154.1 38.8L152.7 36.8L151.2 36.2L148.8 36.2L147.6 36.6L146 38.4L145.9 53.6L145.5 55.7L144.4 57.8L142.1 59.5L141.2 59.8L138.2 59.8L135.8 58.6L134.8 57.5L133.9 55.7L133.5 53.3L133.5 13.3L133.9 11.2L135 9.1L136.7 7.7zM18.7 8.8L21.9 8.7L25.9 9.3L30.1 10.8L33.2 12.6L36.9 16L39 19.1L40.6 22.7L41.2 25.7L41.2 30.9L40.6 33.9L39.1 37.5L37.2 40.3L33.8 43.7L30.4 45.8L26.5 47.3L22.6 48L17.7 48L14.7 47.4L11.4 46.2L7.7 44L4.9 41.5L2.8 38.8L1.2 35.7L0 30.9L0 25.7L0.6 22.7L2.1 19.1L3.7 16.7L7.1 13.2L9.8 11.4L14.1 9.6zM18.6 20.8L15.9 22L13.6 24.2L12.7 26.6L12.7 30L13.6 32.4L15.9 34.7L18.9 35.9L22.6 35.8L25.3 34.7L27.5 32.4L28.5 30L28.4 26.3L26.9 23.3L25 21.7L22.3 20.7zM102.8 25.6L100.1 26.8L98.1 28.8L97.2 31.5L97.5 34.2L98.4 36L100.7 38L102.8 38.9L105.8 38.9L108.5 37.7L110.8 35.1L111.4 32.7L111.1 30L109.9 27.9L107.6 26.2L105.8 25.6zM140.2 61.8L143.3 61.7L148.5 62.5L152.7 64.3L155.2 65.9L157.6 68.1L160.4 71.8L161.7 74.5L162.5 78.1L162.6 83.3L162.2 85.1L160.9 88.7L158.9 92L155.5 95.5L153.3 97L148.5 99.1L143.9 99.9L140.6 100L135.5 99.1L133.1 98.2L129.1 96.1L125.7 92.9L123.6 89.9L122.3 87.2L121.4 83.3L121.4 78.1L122 75.4L123.5 71.8L125.7 68.7L129.1 65.6L133.1 63.4L136.7 62.2zM140 73.5L137.3 74.6L135.1 76.9L134.2 79.9L134.5 83.3L135.4 85.1L137.9 87.2L141.2 88.2L143.7 88L144.6 87.9L146.7 87L148.9 84.8L149.9 82.3L149.8 79L148.6 76.3L146.4 74.3L144 73.4z', 'M313.8 2.4L317.4 2.3L319.2 2.9L320.6 4.2L321.8 6.7L322.2 11.5L322.4 12.4L323.2 13.3L324.1 13.8L329.8 13.8L332.3 14.1L333.8 14.7L335.1 16L335.7 17.3L336 19.4L335.7 21.5L335.1 22.7L333.5 24.3L332 24.9L329.8 25.3L324.1 25.3L322.4 26.6L322.1 27.5L322.1 31.8L323.8 33.7L325.3 34.1L331.7 34.1L334.1 35L335.3 36.6L336 39.4L335.7 41.5L335.1 42.7L333.5 44.3L332.3 44.9L330.1 45.2L324.1 45.3L322.7 46.3L322.1 47.5L322.1 53.9L321.8 56L320.6 58.1L318.9 59.5L315.9 60.4L313.5 60L310.9 58.4L309.5 56L309.1 53.6L309.1 7.9L309.4 6.4L310.3 4.5L312.3 2.9zM235.5 7.3L239 7.1L241.1 8L243 10.3L243.7 13.3L243.7 53.6L243.4 55.4L242.5 57.2L240.8 58.8L238.7 59.5L237.5 59.8L235.4 59.5L233.6 58.6L231.6 56.6L230.7 53.9L230.7 13.3L231.4 10.9L232.5 9.1L234.2 7.7zM396.7 7.3L400.1 7.1L401.9 7.7L403.2 8.8L404.1 10L404.8 11.8L404.8 54.8L403.2 57.8L401.9 58.9L400.1 59.5L398.6 59.8L395.2 58.9L393 56.9L392.1 54.5L392.1 12.4L393.3 9.7L395.2 7.8zM198 8.8L201.2 8.7L206.3 9.6L210.6 11.4L213.3 13.2L216.8 16.7L218.6 19.4L220.1 23.3L220.6 26.9L220.4 31.8L219.7 34.5L218.3 37.8L216.1 40.9L213.9 43.1L210.3 45.6L205.7 47.4L202.1 48L197.2 48L193.9 47.3L190 45.8L186.6 43.7L183.2 40.3L181.5 37.5L180.1 34.5L179.3 29.7L179.3 26.9L180.1 22.1L182 18.2L183.8 15.7L187.2 12.6L190.3 10.8L194.5 9.3zM276 8.8L279.3 8.7L283.2 9.3L287.5 10.8L290.5 12.6L294.2 16L296.4 19.1L297.9 22.7L298.5 25.7L298.5 30.9L297.9 33.9L296.4 37.5L294.6 40.3L291.1 43.7L287.8 45.8L283.8 47.3L279.9 48L275 48L272 47.4L268.7 46.2L265.1 44L262.2 41.5L260.1 38.8L258.5 35.7L257.3 30.9L257.3 25.7L257.9 22.7L259.5 19.1L261 16.7L264.4 13.2L267.2 11.4L271.4 9.6zM346.7 12.4L374.3 12.3L378 13.5L380.5 15.7L381.7 18.2L382.1 19.7L382.1 44.5L381.1 46.6L380.4 47.4L379.5 48.3L377.4 49.2L375.6 49.5L373.7 49.2L371.3 47.7L370 45.7L369.7 44.5L369.6 30L369 27.5L367.4 25.3L365.3 24.4L348.3 24.3L345.6 23.8L343 21.8L342.1 19.7L342.1 16.7L342.4 15.7L343.8 13.8L345 13zM198.1 20.8L195.7 21.7L193.2 23.9L192.5 25.1L192 27.2L192.2 30.6L193.5 33L195.7 34.9L198.1 35.9L201.8 35.9L204.8 34.6L206.8 32.7L207.7 30.6L207.9 29.1L207.7 26L206.8 23.9L204.2 21.6L201.8 20.8zM276 20.8L273.2 22L271 24.2L270 26.6L270.1 30L271 32.4L273.2 34.7L276.3 35.9L279.9 35.8L282.6 34.7L284.9 32.4L285.8 30L285.7 26.3L284.2 23.3L282.3 21.7L279.6 20.7z'];
+function title() { const s = svg(TITLE[0]), p = s.firstChild.cloneNode(); p.setAttribute('d', TITLE[1]); s.append(p); s.setAttribute('viewBox', '0 0 405 100'); s.setAttribute('class', 'wm'); return s; }
+const homeBtn = () => h('button', { class: 'brand', 'aria-label': '여행이야기 홈으로', title: '홈으로', onclick: () => go('') }, svg(ICON.jet), title());
+const dayChips = (t, pick) => [...Array(dayCount(t)).keys()].map(d => h('button', { 'aria-pressed': String(d === day), onclick: () => pick(d) }, 'day ' + (d + 1)));
 // 휴대폰 일정의 날짜 줄. 좌우로 밀어 고르고, 아래로 넘기면 보고 있는 날짜가 따라온다.
 function dayBar(t) {
   const now = todayIdx(t);
@@ -258,7 +256,7 @@ const SCREENS = {
       h('button', { class: 'pill sm' + (has(c) >= 0 ? ' on' : ''), 'aria-label': `${c.name} ${has(c) >= 0 ? '선택 취소' : '선택'}`, onclick: () => { const k = has(c); k >= 0 ? draft.cities.splice(k, 1) : draft.cities.push({ name: c.name, lat: c.lat, lng: c.lng }); draw(); } }, has(c) >= 0 ? '취소' : '선택'));
     async function look() {
       const q = input.value.trim(); if (!q || busy) return; busy = true; draw();
-      try { found = (await search({ q, limit: 5 })).map(x => ({ name: x.name, sub: x.addr, lat: x.lat, lng: x.lng })); if (!found.length) toast('찾은 도시가 없습니다'); }
+      try { found = (await searchCity(q)).map(x => ({ name: x.name, sub: x.addr, lat: x.lat, lng: x.lng })); if (!found.length) toast('찾은 도시가 없습니다'); }
       catch { toast('검색하지 못했습니다. 잠시 뒤 다시 시도하세요.'); }
       busy = false; draw();
     }
@@ -270,7 +268,7 @@ const SCREENS = {
       chips.replaceChildren(...['전체', ...areas].map(a => h('button', { 'aria-pressed': String(a === area), onclick: () => { area = a; draw(); } }, a)));
       const show = q ? [['검색 결과', [...CITIES.filter(c => (c.name + c.sub).includes(q)), ...found]]] : kr ? [['국내', CITIES.filter(c => c.area === '국내')]] : areas.filter(a => area === '전체' || a === area).map(a => [a, CITIES.filter(c => c.area === a)]);
       const y = box.scrollTop;
-      box.replaceChildren(h('div', { class: 'wrap list' }, show.map(([a, l]) => [h('h3', {}, a), l.map(row)]).flat(), q && h('button', { class: 'pill', disabled: busy, onclick: look }, busy ? '찾는 중…' : `'${q}' 전 세계에서 찾기`)));
+      box.replaceChildren(h('div', { class: 'wrap list' }, show.map(([a, l]) => [h('h3', {}, a), l.map(row)]).flat(), q && h('button', { class: 'pill', disabled: busy, onclick: look }, busy ? '찾는 중…' : `'${q}' 전 세계에서 찾기`), q && h('p', { class: 'more' }, h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '도시 정보: © OpenStreetMap'))));
       box.scrollTop = y;
       const n = draft.cities.length; drawPick(); cta.disabled = !n; cta.textContent = n ? `${draft.cities[0].name}${n > 1 ? ` 외 ${n - 1}개` : ''} 선택 완료` : '최소 1개 도시 선택';
     }
@@ -297,7 +295,7 @@ const SCREENS = {
       const days = count();
       if (draft.edit) {
         const t = state.trips.find(x => x.id === draft.edit); if (!t) return back('');
-        if (days < used(t)) return toast(`day${used(t)}에 일정이 있어요. 먼저 옮기거나 지워 주세요.`);
+        if (days < used(t)) return toast(`day ${used(t)}에 일정이 있어요. 먼저 옮기거나 지워 주세요.`);
         Object.assign(t, { start: a, days, u: tick(t) }); draft = null; persist(); return back('trip/' + t.id);
       }
       if (!draft.cities.length) return toast('도시를 먼저 골라 주세요');
@@ -338,7 +336,7 @@ const SCREENS = {
       h('div', { class: 'full' }, host, locBtn()), h('div', { class: 'chips' }, dayChips(t, d => { day = d; focusId = null; render(); })),
       h('div', { class: 'cards' }, ps.length ? ps.map(({ i, no }) => h('div', { class: 'pc', 'data-pc': i.id }, h('span', { class: 'thumb', style: catColor(i.cat) }, svg(CATS[i.cat][2])),
         h('button', { class: 't', onclick: () => placeSheet(i) }, h('b', {}, `${no}. ${i.name}`), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · '))),
-        hasLoc(i) && wayBtn(t, i, 'round', svg(ICON.route)))) : h('button', { class: 'cta gray', onclick: () => go(`add/${t.id}/${day}`) }, `day${day + 1} 장소 추가`))], host];
+        hasLoc(i) && wayBtn(t, i, 'round', svg(ICON.route)))) : h('button', { class: 'cta gray', onclick: () => go(`add/${t.id}/${day}`) }, `day ${day + 1} 장소 추가`))], host];
   },
   edit(t) {
     const box = h('div', { class: 'scroll', style: 'position:relative' }), foot = h('div', { class: 'foot duo' });
@@ -372,10 +370,10 @@ const SCREENS = {
         !add.msg && !add.results.length && h('div', { class: 'none' }, '이름으로 검색하거나, 위 버튼으로 지도에 보이는 곳 주변을 찾아보세요. 구글 지도의 긴 주소를 붙여넣어도 됩니다.'),
         add.results.map(r => h('div', { class: 'row', ...glow(r) }, h('span', { class: 'thumb', style: catColor(r.cat) }, svg(CATS[r.cat][2])), h('span', { class: 't' }, h('b', {}, r.name), h('small', {}, `${CATS[r.cat][0]}${r.addr ? ' · ' + r.addr : ''}`)),
           h('button', { class: 'pill sm' + (add.sel.includes(r) ? ' on' : ''), 'aria-label': `${r.name} ${add.sel.includes(r) ? '선택 취소' : '선택'}`, onclick: () => toggle(r) }, add.sel.includes(r) ? '취소' : '선택')))])),
-      add.sel.length > 0 && h('div', { class: 'picked' }, add.sel.map(r => h('button', { 'aria-label': `${r.name} 빼기`, onclick: () => toggle(r) }, r.name + ' ×'))),
+      add.sel.length > 0 && h('div', { class: 'picked' }, add.sel.map(r => h('button', { 'aria-label': `${r.label || r.name} 빼기`, onclick: () => toggle(r) }, (r.label || r.name) + ' ×'))),
       h('div', { class: 'foot' }, h('button', { class: 'cta', disabled: !add.sel.length, onclick: () => {
-        t = curTrip(); for (const r of add.sel) t.items.push({ id: uid(), cat: r.cat, day, order: nextOrder(t, day), name: r.name.slice(0, 100), time: '', memo: '', u: Date.now(), ...(hasLoc(r) ? { lat: r.lat, lng: r.lng } : {}) });
-        persist(); back('trip/' + t.id); } }, `day${day + 1} (${md(x)}/${wd(x)})에 ${add.sel.length ? add.sel.length + '곳 ' : ''}추가`))], host];
+        t = curTrip(); for (const r of add.sel) t.items.push({ id: uid(), day, order: nextOrder(t, day), time: '', memo: '', u: Date.now(), ...toItem(r) });
+        persist(); back('trip/' + t.id); } }, `day ${day + 1} (${md(x)}/${wd(x)})에 ${add.sel.length ? add.sel.length + '곳 ' : ''}추가`))], host];
   }
 };
 /* 순서 끌기: 날짜 머리글을 넘으면 그 날로 옮겨진다. */
@@ -398,20 +396,19 @@ function cardSpy() {
   c.onscroll = () => { clearTimeout(tm); tm = setTimeout(() => {
     const mid = c.getBoundingClientRect().left + c.clientWidth / 2, e = [...c.querySelectorAll('[data-pc]')].find(x => { const r = x.getBoundingClientRect(); return r.left <= mid && r.right >= mid; });
     if (!e || e.dataset.pc === focusId) return; focusId = e.dataset.pc; drawMap();
-    const i = curTrip()?.items.find(x => x.id === focusId); if (i && hasLoc(i)) map?.easeTo({ center: [i.lng, i.lat] });
+    const i = curTrip()?.items.find(x => x.id === focusId); if (i && hasLoc(i)) map?.ease(i);
   }, 120); };
 }
 
 /* ---------- 장소 찾기 ---------- */
 let lastCall = 0;
-async function search(params) {
+async function searchCity(q) { // 새 여행의 도시 찾기. 도시 이름을 저장하므로 저장 제한이 없는 OpenStreetMap에서 찾는다.
   const wait = lastCall + 1100 - Date.now(); lastCall = Date.now() + Math.max(0, wait); // 검색 서버 사용 규칙: 초당 1회 이하
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
-  const r = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ format: 'jsonv2', limit: 15, 'accept-language': 'ko', ...params }), { signal: AbortSignal.timeout(15000) });
+  const r = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ format: 'jsonv2', limit: 5, 'accept-language': 'ko', q }), { signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(r.status);
-  const type = x => x.category === 'shop' || x.type === 'marketplace' ? 'shop' : /^(hotel|hostel|guest_house|motel|apartment|chalet)$/.test(x.type) ? 'stay' : /^(restaurant|cafe|fast_food|bar|pub|food_court|ice_cream)$/.test(x.type) ? 'eat' : /^(railway|aeroway|public_transport)$/.test(x.category) || /^(bus_station|ferry_terminal)$/.test(x.type) ? 'move' : 'see';
   const seen = new Set();
-  return (await r.json()).map(x => { const parts = x.display_name.split(', '); return { name: (x.name || parts[0]).split(';')[0].trim(), addr: parts.slice(1).filter(p => !/^[\d-]+$/.test(p)).slice(0, 3).join(', '), lat: +(+x.lat).toFixed(6), lng: +(+x.lon).toFixed(6), cat: type(x) }; })
+  return (await r.json()).map(x => { const parts = x.display_name.split(', '); return { name: (x.name || parts[0]).split(';')[0].trim(), addr: parts.slice(1).filter(p => !/^[\d-]+$/.test(p)).slice(0, 3).join(', '), lat: +(+x.lat).toFixed(6), lng: +(+x.lon).toFixed(6) }; })
     .filter(x => { const k = x.name + x.lat.toFixed(3) + x.lng.toFixed(3); return x.name && !seen.has(k) && seen.add(k); });
 }
 // 주변 찾기 결과: 가까이 있는 같은 이름의 관광지는 하나만 남기고, 한국어 이름이 있는 곳을 먼저 보여 준다.
@@ -419,17 +416,16 @@ function tidy(l, cat) {
   const out = []; for (const r of l) if (cat !== 'see' || !out.some(o => o.name === r.name && Math.abs(o.lat - r.lat) < .01 && Math.abs(o.lng - r.lng) < .01)) out.push(r);
   const ko = r => /[가-힣]/.test(r.name) ? 0 : 1; return out.sort((a, b) => ko(a) - ko(b)).slice(0, 20);
 }
-const box4 = b => [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].map(v => v.toFixed(5)).join();
 async function runSearch(params, keepView, force) {
   const a = add; a.results = []; a.msg = '찾는 중…'; render(); const no = a.no = (a.no || 0) + 1;
-  let res, msg = ''; try { res = await search(params); if (!res.length) msg = keepView ? '지도에 보이는 곳 주변에 결과가 없어요. 지도를 옮기거나 넓혀서 다시 눌러 주세요.' : '결과가 없어요. 도시 이름을 함께 넣거나 현지어로 찾아보세요. [나만의 장소]로 직접 넣을 수도 있어요.'; }
-  catch { res = []; msg = '검색하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.'; }
+  let res, msg = ''; try { res = await search(params); if (!res.length) msg = keepView ? '지도에 보이는 곳 주변에 결과가 없어요. 지도를 옮기거나 넓혀서 다시 눌러 주세요.' : '결과가 없어요. 도시 이름을 함께 넣어 보세요. [나만의 장소]로 직접 넣을 수도 있어요.'; }
+  catch (e) { res = []; msg = findErr(e); }
   if (add !== a || a.no !== no) return;
-  if (force) { res = tidy(res, force); res.forEach(r => r.cat = force); }
+  if (force) res = tidy(res, force);
   a.results = res.map(r => a.sel.find(s => s.name === r.name && s.lat === r.lat && s.lng === r.lng) || r); a.msg = msg; if (!keepView && res.length) a.fit++; render();
 }
 function nearby(cat, first) {
-  const go = () => { add.mode = cat; add.q = ''; runSearch({ q: { eat: '[restaurant]', see: '[attraction]', stay: '[hotel]', shop: '[mall]' }[cat], limit: 40, bounded: 1, viewbox: box4(map.getBounds()) }, true, cat); };
+  const go = () => { add.mode = cat; add.q = ''; runSearch({ cat, near: map.box() }, true, cat); };
   if (!map) { if (first) return; return toast('지도를 불러온 뒤에 쓸 수 있어요'); }
   go();
 }
@@ -438,7 +434,7 @@ function find(q) {
   const c = parseCoords(q);
   if (c) { add.results = [{ name: c.name || '붙여넣은 위치', addr: '', cat: 'see', lat: c.lat, lng: c.lng }]; add.msg = ''; add.fit++; return render(); }
   if (/^https?:/i.test(q)) { add.results = []; add.msg = '이 주소에는 위치가 들어 있지 않아요. 짧은 주소라면 브라우저에서 연 뒤 주소창의 긴 주소를 붙여넣어 주세요.'; return render(); }
-  runSearch({ q, ...(map ? { viewbox: box4(map.getBounds()) } : {}) });
+  runSearch({ q, ...(map ? { near: map.box() } : {}) });
 }
 function parseCoords(s) {
   let d = s; try { d = decodeURIComponent(s); } catch { /* 원문 그대로 사용 */ }
@@ -446,7 +442,7 @@ function parseCoords(s) {
   if (!m || Math.abs(m[1]) > 90 || Math.abs(m[2]) > 180) return null;
   const n = d.match(/\/place\/([^/@]+)/); return { lat: +m[1], lng: +m[2], name: n ? n[1].replace(/\+/g, ' ') : '' };
 }
-function toggle(r) { const k = add.sel.indexOf(r); k >= 0 ? add.sel.splice(k, 1) : add.sel.push(r); render(); }
+function toggle(r) { const k = add.sel.indexOf(r); if (k >= 0) { add.sel.splice(k, 1); return render(); } named(r, () => { if (add && !add.sel.includes(r)) { add.sel.push(r); render(); } }); }
 function catPick(cur, set) {
   const box = h('div', { class: 'cats', role: 'group', 'aria-label': '분류' });
   const draw = () => box.replaceChildren(...Object.entries(CATS).map(([k, v]) => h('button', { type: 'button', style: catColor(k), 'aria-pressed': String(k === cur), onclick: () => { cur = k; set(k); draw(); } }, v[0]))); draw(); return box;
@@ -555,6 +551,6 @@ async function fromHash() {
 sheet.addEventListener('close', () => setTimeout(() => { if (later && !sheet.open) render(); }));
 addEventListener('hashchange', onRoute);
 Object.assign(SCREENS, EXTRA_SCREENS);
-onRoute(); startMap(); hubOpen();
+onRoute(); hubOpen();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 navigator.storage?.persist?.();

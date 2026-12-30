@@ -41,17 +41,18 @@ function stayForm(d) {
   const t = curTrip(), name = h('input', { id: 'stayName', maxlength: 100, placeholder: '예: 솔라리아 호텔 교토', enterkeyhint: 'search' }), sel = dayPick(t, d), slot = timeSlot(''), memo = h('textarea', { rows: 2, maxlength: 1000, placeholder: '예약번호, 조식, 체크아웃 시간 등' }), msg = h('p', { class: 'err', role: 'status' }), list = h('div', {});
   let at = null; const say = (m, ok) => { msg.textContent = m; msg.classList.toggle('ok', !!ok); };
   name.oninput = () => { if (at) { at = null; say(''); } };
-  const pick = r => { name.value = r.name; at = { lat: r.lat, lng: r.lng }; list.replaceChildren(); say(`위치를 넣었어요${r.addr ? ': ' + r.addr : ''}`, true); };
+  const pick = r => { at = r; // 이름은 직접 적은 그대로 두고 위치만 넣는다
+    list.replaceChildren(); say(`위치를 넣었어요${r.addr ? ': ' + r.addr : ''}`, true); };
   const look = h('button', { type: 'button', class: 'cta soft', onclick: async () => {
     const q = name.value.trim(); if (!q) return say('숙소 이름을 입력하세요.');
     look.disabled = true; look.textContent = '찾는 중'; say(''); list.replaceChildren();
-    try { const c = t.cities[0], r = (await search({ q, ...(c ? { viewbox: [c.lng - .5, c.lat + .5, c.lng + .5, c.lat - .5].join() } : {}) })).slice(0, 6); if (q === name.value.trim()) { if (r.length) { say('맞는 곳을 고르세요.', true); list.append(...r.map(x => h('button', { type: 'button', class: 'opt', onclick: () => pick(x) }, x.name, h('span', {}, x.addr)))); } else say('찾지 못했어요. 현지어로 찾거나 이름만 저장해도 돼요.'); } }
-    catch { say('검색하지 못했어요. 이름만 저장해도 돼요.'); }
+    try { const c = t.cities[0], r = (await search({ q, ...(c ? { near: { west: c.lng - .5, north: c.lat + .5, east: c.lng + .5, south: c.lat - .5 } } : {}) })).slice(0, 6); if (q === name.value.trim()) { if (r.length) { say('맞는 곳을 고르세요.', true); list.append(...r.map(x => h('button', { type: 'button', class: 'opt', onclick: () => pick(x) }, x.name, h('span', {}, x.addr))), h('p', { class: 'gsrc' }, 'Google Maps')); } else say('찾지 못했어요. 도시 이름을 함께 넣거나 이름만 저장해도 돼요.'); } }
+    catch (e) { say(findErr(e)); }
     look.disabled = false; look.textContent = '위치 찾기';
   } }, '위치 찾기');
   name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) look.click(); };
   return [h('label', {}, '숙소 이름', name), look, msg, list, h('p', { class: 'src' }, h('button', { type: 'button', class: 'near', onclick: () => { sheet.close(); day = +sel.value; wide.matches ? openFind('stay') : go(`add/${t.id}/${day}/stay`); } }, '지도에서 주변 숙소 찾기')), h('label', {}, '체크인 날짜', sel), slot.el, h('label', {}, '메모', memo),
-    h('button', { class: 'cta', onclick: () => { const T = curTrip(), n = name.value.trim(), k = +sel.value; if (!n) return say('숙소 이름을 입력하세요.'); putItem(T, null, { cat: 'stay', name: n, day: k, order: nextOrder(T, k), time: slot.input.value, memo: memo.value.trim(), ...(at || {}) }); sheet.close(); save(); } }, '저장')];
+    h('button', { class: 'cta', onclick: () => { const T = curTrip(), n = name.value.trim(), k = +sel.value; if (!n) return say('숙소 이름을 입력하세요.'); putItem(T, null, { cat: 'stay', name: n, day: k, order: nextOrder(T, k), time: slot.input.value, memo: memo.value.trim(), ...(at ? geoOf(at) : {}) }); sheet.close(); save(); } }, '저장')];
 }
 function flightForm(d, i) {
   const t = curTrip(), inp = (v, p = {}) => h('input', { value: v || '', maxlength: 30, ...p });

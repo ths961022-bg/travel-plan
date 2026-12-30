@@ -1,0 +1,86 @@
+'use strict';
+/* 구글 지도와 장소 검색. 키는 config.js의 MAP_KEY에 있고, 정해 둔 주소에서만 쓸 수 있게 구글 콘솔에서 제한한다.
+   저장 규칙(구글 약관): 구글이 준 이름과 주소는 저장하지 않는다. 장소 번호(pid)는 계속, 좌표는 받은 때(gt)부터 30일까지만 둔다. */
+let gLoad;
+const loadGoogle = () => gLoad ||= new Promise((ok, no) => {
+  const key = typeof MAP_KEY === 'string' ? MAP_KEY : ''; if (!key) return no(Error('지도 키 없음'));
+  window.gmapLoaded = () => Promise.all([google.maps.importLibrary('maps'), google.maps.importLibrary('places')]).then(ok, no);
+  const s = document.createElement('script'); s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=quarterly&language=ko&loading=async&callback=gmapLoaded`; s.onerror = () => { s.remove(); no(Error('지도 불러오기 실패')); }; document.head.append(s);
+}).catch(e => { gLoad = null; throw e; });
+let mapOff = false; // 키 문제나 하루 한도: 다시 열 때까지 지도를 새로 만들지 않는다
+window.gm_authFailure = () => { mapOff = true; mapDown('지도를 열지 못했어요. 오늘 사용량을 다 썼을 수 있어요. 일정은 그대로 볼 수 있어요.'); };
+
+const toWorld = p => { const s = Math.min(Math.max(Math.sin(p.lat * Math.PI / 180), -.9999), .9999); return { x: (p.lng + 180) / 360 * 256, y: (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 }; };
+const fromWorld = w => ({ lng: w.x / 256 * 360 - 180, lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * w.y / 256))) * 180 / Math.PI });
+class TripMap {
+  constructor(el) {
+    this.el = el; this.g = new google.maps.Map(el, { center: { lat: 36.3, lng: 127.9 }, zoom: 5, disableDefaultUI: true, gestureHandling: 'greedy', clickableIcons: false, keyboardShortcuts: false });
+    this.line = new google.maps.Polyline({ map: this.g, path: [], clickable: false, strokeOpacity: 0, icons: [{ icon: { path: 'M 0,-1 0,1', strokeColor: '#555', strokeOpacity: 1, strokeWeight: 2, scale: 2 }, offset: '0', repeat: '9px' }] });
+  }
+  on(name, f) { this.g.addListener(name, f); }
+  getZoom() { return this.g.getZoom(); }
+  project(p) { const w = toWorld(p), k = 2 ** this.getZoom(); return { x: w.x * k, y: w.y * k }; }
+  jump(p, zoom) { this.g.moveCamera({ center: { lat: p.lat, lng: p.lng }, zoom }); }
+  ease(p, zoom) { if (zoom && zoom !== this.getZoom()) this.jump(p, zoom); else this.g.panTo({ lat: p.lat, lng: p.lng }); }
+  fit(ps, pad, maxZoom) {
+    const w = ps.map(toWorld), xs = w.map(p => p.x), ys = w.map(p => p.y), a = [Math.min(...xs), Math.min(...ys)], b = [Math.max(...xs), Math.max(...ys)], room = v => Math.max(40, v - 2 * pad);
+    const zoom = Math.max(2, Math.floor(Math.min(maxZoom, Math.log2(room(this.el.offsetWidth) / (b[0] - a[0] || 1e-9)), Math.log2(room(this.el.offsetHeight) / (b[1] - a[1] || 1e-9)))));
+    this.jump(fromWorld({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }), zoom);
+  }
+  box() { // 지금 보이는 범위
+    const c = this.g.getCenter(), w = toWorld({ lat: c.lat(), lng: c.lng() }), k = 2 ** this.getZoom() * 2, x = this.el.offsetWidth / k, y = this.el.offsetHeight / k, a = fromWorld({ x: w.x - x, y: w.y - y }), b = fromWorld({ x: w.x + x, y: w.y + y });
+    return { west: a.lng, north: a.lat, east: b.lng, south: b.lat };
+  }
+  path(ps) { this.line.setPath(ps.map(p => ({ lat: p.lat, lng: p.lng }))); }
+  pin(el, p) {
+    const o = new google.maps.OverlayView(); el.style.position = 'absolute';
+    o.onAdd = () => { google.maps.OverlayView.preventMapHitsFrom(el); o.getPanes().overlayMouseTarget.append(el); };
+    o.draw = () => { const q = o.getProjection().fromLatLngToDivPixel(new google.maps.LatLng(p.lat, p.lng)); if (q) el.style.transform = `translate(-50%,-50%) translate(${Math.round(q.x)}px,${Math.round(q.y)}px)`; };
+    o.onRemove = () => el.remove(); o.setMap(this.g);
+    return { remove: () => o.setMap(null), getElement: () => el };
+  }
+}
+
+/* 장소 검색: q는 이름으로, cat은 보이는 곳 주변에서 분류로 찾는다. */
+const NEAR = { eat: ['restaurant', 'cafe'], see: ['tourist_attraction'], stay: ['lodging'], shop: ['shopping_mall', 'market', 'department_store'] };
+const GCAT = [['eat', /restaurant|cafe|coffee|bakery|^bar$|pub|food|meal|dessert|ice_cream|tea_house|izakaya/], ['stay', /hotel|lodging|hostel|motel|inn$|guest_house|resort|bed_and_breakfast/], ['shop', /store|shop|market|mall/], ['move', /station|airport|transit|ferry|bus_stop|train|subway/]];
+const gcat = t => GCAT.find(([, r]) => r.test(t || ''))?.[0] || 'see';
+async function search({ q, cat, near }) {
+  await loadGoogle();
+  const { Place } = google.maps.places, fields = ['id', 'displayName', 'location', 'formattedAddress', 'primaryType'];
+  let r;
+  if (cat) {
+    const c = { lat: (near.north + near.south) / 2, lng: (near.east + near.west) / 2 }, km = dist(c, { lat: c.lat, lng: near.east }), radius = Math.min(50000, Math.max(300, parseFloat(km) * (km.endsWith('km') ? 1000 : 1)));
+    r = await Place.searchNearby({ fields, locationRestriction: { center: c, radius }, includedTypes: NEAR[cat], maxResultCount: 20, language: 'ko' });
+  } else r = await Place.searchByText({ textQuery: q, fields, maxResultCount: 10, language: 'ko', ...(near ? { locationBias: near } : {}) });
+  const l = (r.places || []).filter(p => p.location && p.displayName);
+  return l.map((p, k) => ({ name: p.displayName, addr: (p.formattedAddress || '').replace(/〒?\d{3}-?\d{4}\s*/, '').trim(), lat: +p.location.lat().toFixed(6), lng: +p.location.lng().toFixed(6), cat: cat || gcat(p.primaryType), pid: p.id, q: q || '', top: k === 0, only: l.length === 1 }));
+}
+const findErr = e => /RESOURCE_EXHAUSTED|quota|OVER_QUERY|429/i.test(e?.message || '') ? '오늘 장소 검색 한도를 다 썼어요. 내일 다시 되고, 그동안은 이름만 적거나 지도에서 직접 찍을 수 있어요.' : '검색하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.';
+
+/* 저장할 이름 정하기: 직접 검색한 이름이 맞으면 그대로 쓰고, 아니면 한 번 적게 한다. */
+function named(r, ok) {
+  if (!r.pid || r.label) return ok(r);
+  const sq = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), a = sq(r.q), b = sq(r.name), t = curTrip();
+  if (a.length > 1 && (r.only || a.includes(b) || r.top && b.includes(a)) && !live(t).some(i => i.name === r.q && i.pid && i.pid !== r.pid)) { r.label = r.q; return ok(r); }
+  const input = h('input', { id: 'keepName', maxlength: 100, value: r.q, placeholder: '예: 점심 먹을 곳', 'aria-label': '일정에 적을 이름', enterkeyhint: 'done' });
+  const put = () => { const v = input.value.trim(); if (!v) { toast('이름을 적어 주세요'); return input.focus(); } r.label = v; sheet.close(); ok(r); };
+  input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put(); } };
+  openSheet(h('h2', {}, '일정에 적을 이름'), h('p', { class: 'found' }, h('b', {}, r.name), h('span', {}, r.addr)), input, h('p', { class: 'hint' }, '구글이 알려 준 이름은 저장할 수 없어서, 직접 적은 이름으로 넣어요.'), h('button', { class: 'cta', onclick: put }, '이 이름으로 넣기'));
+  input.focus(); input.select();
+}
+const toItem = r => ({ cat: r.cat, name: (r.label || r.name).slice(0, 100), ...geoOf(r) });
+const geoOf = r => ({ ...(hasLoc(r) ? { lat: r.lat, lng: r.lng } : {}), ...(r.pid ? { pid: r.pid, gt: Date.now() } : {}) });
+
+/* 좌표 새로 받기: 25일이 지난 좌표는 여행을 열 때 장소 번호로 다시 받는다. 30일이 지난 좌표는 clean()이 버린다. */
+const freshed = new Set();
+async function freshen(t) {
+  const l = t.items.filter(i => !i.del && i.pid && !freshed.has(i.id) && (!hasLoc(i) || Date.now() - i.gt > 25 * 864e5)); if (!l.length || !map) return;
+  l.forEach(i => freshed.add(i.id)); let n = 0;
+  for (const { id, pid } of l) try {
+    const p = new google.maps.places.Place({ id: pid }); await p.fetchFields({ fields: ['location'] });
+    const x = t.items.find(i => i.id === id); if (!x || x.del || x.pid !== pid || !p.location) continue;
+    Object.assign(x, { lat: +p.location.lat().toFixed(6), lng: +p.location.lng().toFixed(6), gt: Date.now(), u: x.u + 1 }); n++; // u는 1만 올려 그사이 고친 내용을 덮지 않게 한다
+  } catch { /* 다음에 열 때 다시 받는다 */ }
+  if (!n) return; persist(); if (curTrip() === t) { fitKey = ''; if (sheet.open || busyEdit()) later = true; else render(); }
+}

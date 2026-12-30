@@ -1,12 +1,11 @@
 // 인터넷이 없을 때도 일정이 열리도록 화면 파일을 보관한다. 지도 그림은 보관하지 않는다.
-const CACHE = 'travel-plan-18';
-const CDN = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.0/dist/maplibre-gl.';
-const FILES = ['./', 'app.js', 'cities.js', 'example.js', 'config.js', 'sync.js', 'link.js', 'extras.js', 'flight.js', 'now.js', 'home.js', 'pc.js', 'edit.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', CDN + 'js', CDN + 'css'];
+const CACHE = 'travel-plan-19';
+const FILES = ['./', 'app.js', 'cities.js', 'example.js', 'config.js', 'gmap.js', 'sync.js', 'link.js', 'extras.js', 'flight.js', 'now.js', 'home.js', 'pc.js', 'edit.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('travel-plan-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = e.request.url;
-  if (e.request.method !== 'GET' || !(u.startsWith(self.registration.scope) || u.startsWith(CDN))) return;
+  if (e.request.method !== 'GET' || !u.startsWith(self.registration.scope)) return;
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok) { const copy = r.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copy))); }
     return r;
