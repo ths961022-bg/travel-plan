@@ -13,6 +13,7 @@ function yearList() {
   return [...by].map(([y, l]) => h('section', { class: 'year', 'aria-label': `${y}년 여행` }, h('h2', {}, y), [['국내', l.filter(isDomestic)], ['해외', l.filter(t => !isDomestic(t))]].map(([n, k]) => k.length > 0 && [h('h3', {}, n, h('span', {}, String(k.length))), h('div', { class: 'tcards' }, k.map(tripCard))])));
 }
 function homeScreen() {
+  setTimeout(crewFresh);
   const start = () => { draft = { cities: [] }; go('city'); }, cards = state.trips.map(nowCard);
   if (wide.matches) return [[h('div', { class: 'scroll' }, h('div', { class: 'desk home' }, state.trips.length ? [cards, yearList()] : h('div', { class: 'blank' }, h('h1', {}, '어디로 떠나시나요?'), h('p', {}, '도시와 날짜를 고르면 날짜별 일정판이 만들어져요.'), h('button', { class: 'btn main', onclick: start }, '새 여행 만들기'))))], null];
   return [[h('div', { class: 'scroll' }, h('div', { class: 'wrap home' }, h('div', { class: 'hbar' }, homeBtn(), linkBtn('pill sm lk')), installCard(), cards, h('h1', {}, '어디로 떠나시나요?'), h('button', { class: 'where', onclick: start }, '도시를 골라 여행 일정 만들기', svg(ICON.search)),

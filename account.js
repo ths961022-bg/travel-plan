@@ -118,9 +118,17 @@ async function crewOf(t) { // 참여자, 초대 번호, 보기 열쇠
   return { owner, list, invite, view: vs ? (await unseal(key, 'vs', vs)).s : '' };
 }
 const crewSoon = t => crewOf(t).then(() => route[0] === 'home' && !sheet.open && render()).catch(() => {});
-function crewFaces(t) { // 첫 화면 카드의 '민수님과 함께'
+// 첫 화면을 열거나 앱으로 돌아오면 참여자를 새로 받는다. 만든 사람에게도 나중에 들어온 일행이 보인다. 한 여행은 20초에 한 번만 받는다.
+const crewAt = {};
+async function crewFresh() {
+  if (route[0] !== 'home' || document.hidden || !signed()) return; const uid = me.uid, l = state.trips.filter(t => isTeam(t) && Date.now() - (crewAt[uid + t.id] || 0) > 20000); if (!l.length) return;
+  l.forEach(t => crewAt[uid + t.id] = Date.now()); const see = () => JSON.stringify(l.map(t => crews[t.id])), was = see(); await Promise.allSettled(l.map(crewOf));
+  if (me?.uid === uid && see() !== was && route[0] === 'home' && !sheet.open) render();
+}
+document.addEventListener('visibilitychange', () => crewFresh());
+function crewFaces(t) { // 첫 화면 카드의 '민수님과 함께', 여럿이면 '민수님 외 2명과 함께'
   const c = isTeam(t) && signed() && crews[t.id], other = c ? c.m.filter(x => x[0] !== me.uid) : []; if (!other.length) return null;
-  return h('span', { class: 'faces' }, c.m.slice(0, 3).map(([uid, n]) => face(n, uid)), h('small', {}, other.length > 1 ? `${other.length}명과 함께` : `${other[0][1]}님과 함께`));
+  return h('span', { class: 'faces' }, c.m.slice(0, 3).map(([uid, n]) => face(n, uid)), h('small', {}, `${other[0][1].length > 12 ? other[0][1].slice(0, 12) + '…' : other[0][1]}님${other.length > 1 ? ` 외 ${other.length - 1}명과` : '과'} 함께`));
 }
 async function startTeam(t) {
   const secret = '~' + newSecret(), invite = newSecret(), view = newSecret(), { key } = await roomOf(secret), p = await teamPath(secret), v = await viewPath(view);
