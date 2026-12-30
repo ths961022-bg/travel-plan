@@ -94,7 +94,7 @@ const EXTRA_SCREENS = {
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) send(); };
     return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '일행톡'), h('small', {}, t.name))), h('div', { class: 'scroll bottom' }, h('div', { class: 'talk', id: 'live' },
       !t.room && h('p', { class: 'cnt' }, '실시간 공유를 시작하면 일행에게 바로 전달돼요. ', h('button', { class: 'lnk', onclick: shareSheet }, '공유하기')), t.room && !list.length && h('p', { class: 'cnt' }, '이 여행의 일행끼리만 볼 수 있어요.'),
-      list.map(i => { const d = new Date(i.at), day = `${d.getMonth() + 1}월 ${d.getDate()}일`, mine = i.by === me?.id, out = [day !== prev && h('div', { class: 'sep' }, day), h('div', { class: 'msg' + (mine ? ' mine' : '') }, !mine && h('small', {}, i.name), h('div', {}, h('span', { class: 'bub' }, i.memo), h('time', {}, `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)))]; prev = day; return out; }))),
+      list.map(i => { const d = new Date(i.at), day = `${d.getMonth() + 1}월 ${d.getDate()}일`, mine = i.by === me?.id, out = [day !== prev && h('div', { class: 'sep' }, day), h('div', { class: 'msg' + (mine ? ' mine' : '') }, !mine && h('small', {}, i.name), h('div', {}, h('span', { class: 'bub' }, links(i.memo)), h('time', {}, `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)))]; prev = day; return out; }))),
       h('div', { class: 'foot say' }, input, h('button', { class: 'cta', onclick: send }, '보내기'))]];
   }
 };

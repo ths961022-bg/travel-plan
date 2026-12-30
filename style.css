@@ -124,6 +124,7 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 #sheet label{display:block;margin-bottom:14px;font-size:14px;font-weight:600;color:#666}
 #sheet input:not([type=radio]),#sheet select,#sheet textarea,.mine input{display:block;width:100%;min-height:48px;margin-top:6px;padding:10px 12px;border:1px solid #ddd;border-radius:6px;background:#fff;font-size:16px;font-weight:400;color:var(--dark)}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tslot{display:flex;align-items:center;gap:4px;min-width:0}.tslot input{flex:1;min-width:0;margin:0}.tadd{min-height:40px;padding:0 4px;color:var(--blue);font-size:15px;text-align:left}.tx0{flex:none;width:40px;height:40px;color:var(--sub);font-size:18px}#sheet .tslot{margin-bottom:14px}.edit .tadd{min-height:28px;font-size:13px}.edit .tx0{width:22px;height:28px;font-size:15px}
 .opt{display:block;width:100%;min-height:52px;border-bottom:1px solid #f3f3f3;color:var(--dark)}
 .opt span{color:var(--sub);margin-left:6px}
 .opt.red{color:var(--bad)}
@@ -147,7 +148,7 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 .talk{padding:8px 20px 16px}.sep{margin:16px 0;text-align:center;font-size:12px;color:var(--sub)}
 .msg{margin:8px 0}.msg small{display:block;margin-bottom:3px;color:var(--sub);font-size:13px}.msg>div{display:flex;align-items:end;gap:6px}
 .msg.mine>div{flex-direction:row-reverse}.bub{max-width:76%;padding:10px 14px;border-radius:16px;background:var(--soft);color:var(--dark);white-space:pre-wrap}.mine .bub{background:var(--blue);color:#fff}
-.msg time{flex:none;font-size:11px;color:var(--sub)}.lnk{color:var(--blue);text-decoration:underline}
+.msg time{flex:none;font-size:11px;color:var(--sub)}.lnk{color:var(--blue);text-decoration:underline;overflow-wrap:anywhere;cursor:pointer}.mine .lnk{color:inherit}
 
 #sheet .err.ok{color:#0a7d6c}#sheet .cta+.err{margin:10px 0 12px}
 #sheet .src{margin:10px 0 16px;font-size:13px}

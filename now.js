@@ -14,7 +14,7 @@ function nowCard(t) {
   const d = todayIdx(t); if (d < 0) return null;
   const { list, next, timed } = nextOf(t), what = next && (next.cat === 'flight' ? flightLine(next) : [next.time, CATS[next.cat][0]].filter(Boolean).join(' · '));
   return h('div', { class: 'now' }, h('button', { class: 'nb', onclick: () => go('trip/' + t.id) }, h('small', {}, `${t.name} · day ${d + 1}`), h('em', {}, next ? timed ? '다음 일정' : '오늘 일정' : '오늘'),
-    h('b', {}, next ? next.name : list.length ? '오늘 일정을 모두 마쳤어요' : '오늘은 적어 둔 일정이 없어요'), what && h('span', {}, what), next?.memo && h('span', { class: 'nm' }, next.memo)), next && isPlace(next) && hasLoc(next) && wayBtn(t, next, 'cta', '길찾기'));
+    h('b', {}, next ? next.name : list.length ? '오늘 일정을 모두 마쳤어요' : '오늘은 적어 둔 일정이 없어요'), what && h('span', {}, what), next?.memo && h('span', { class: 'nm' }, links(next.memo, true))), next && isPlace(next) && hasLoc(next) && wayBtn(t, next, 'cta', '길찾기'));
 }
 // 화면을 켜 둔 채 날이 바뀌거나 시간이 지나면 다시 맞춘다.
 let seenDay = '';
@@ -28,7 +28,7 @@ document.addEventListener('visibilitychange', () => {
 /* 장소 보기 */
 function placeSheet(i) {
   const t = curTrip(), x = dt(t.start, i.day);
-  openSheet(h('h2', {}, i.name), h('p', { class: 'meta' }, [`day ${i.day + 1} · ${md(x)}/${wd(x)}`, i.time, CATS[i.cat][0]].filter(Boolean).join(' · ')), i.memo && h('div', { class: 'memo' }, i.memo),
+  openSheet(h('h2', {}, i.name), h('p', { class: 'meta' }, [`day ${i.day + 1} · ${md(x)}/${wd(x)}`, i.time, CATS[i.cat][0]].filter(Boolean).join(' · ')), i.memo && h('div', { class: 'memo' }, links(i.memo)),
     hasLoc(i) ? h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => { sheet.close(); day = i.day; focusId = i.id; if (wide.matches) { drawMap(); map?.easeTo({ center: [i.lng, i.lat], zoom: 15 }); } else if (route[0] === 'map') render(); else go('map/' + t.id); } }, '지도에서 보기'), wayBtn(t, i, 'cta', '길찾기')) : h('p', {}, '위치가 없는 장소라 길찾기를 열 수 없어요.'),
     h('button', { class: 'opt mid', onclick: () => { const v = curTrip().items.find(y => y.id === i.id); if (!v || v.del) { sheet.close(); return toast('이미 삭제된 장소입니다'); } itemSheet(v); } }, '이름·시간·메모 수정'));
 }

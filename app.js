@@ -23,6 +23,9 @@ function h(tag, props = {}, ...kids) {
   e.append(...kids.flat(Infinity).filter(x => x != null && x !== false)); return e;
 }
 const icon = (name, label, onclick, cls = '') => h('button', { class: 'ico ' + cls, 'aria-label': label, onclick }, svg(ICON[name]));
+// 글 속의 주소를 눌러 새 창으로 연다. 카드는 전체가 버튼이라(inCard) a 대신 span을 쓴다.
+const openUrl = (e, u) => { e.stopPropagation(); e.preventDefault(); window.open(u, '_blank', 'noopener'); };
+const links = (s, inCard) => String(s ?? '').split(/(https?:\/\/[^\s<>"'가-힣]*[^\s<>"'가-힣.,;:!?)\]}])/).map((x, k) => k % 2 === 0 ? x : inCard ? h('span', { class: 'lnk', title: '새 창으로 열기', onclick: e => openUrl(e, x), ondblclick: e => e.stopPropagation() }, x) : h('a', { class: 'lnk', href: x, target: '_blank', rel: 'noopener noreferrer' }, x));
 let toastTimer;
 function toast(m, act) { // act: [버튼 글자, 누르면 할 일]
   const e = $('#toast'); e.replaceChildren(h('span', {}, m), ...(act ? [h('button', { onclick: () => { e.hidden = true; act[1](); } }, act[0])] : [])); e.hidden = false;
@@ -302,13 +305,13 @@ const SCREENS = {
       const list = dayItems(t, d), x = dt(t.start, d), out = []; let no = 0, prev = null;
       list.forEach((i, k) => {
         const cls = 'it' + (k ? '' : ' first') + (k === list.length - 1 ? ' last' : '');
-        if (i.cat === 'memo') { out.push(h('div', { class: cls }, h('span', { class: 'no dot' }), h('button', { class: 'card note', 'aria-label': '메모 수정', onclick: () => memoSheet(d, i) }, i.memo), itDel(i, '메모'))); return; }
-        if (i.cat === 'flight') { out.push(h('div', { class: cls }, h('span', { class: 'no air' }, svg(ICON.plane)), h('button', { class: 'card', 'aria-label': `${i.name} 항공편 열기`, onclick: () => flightSheet(d, i) }, h('b', {}, i.name), h('small', {}, flightLine(i) || '항공편'), i.memo && h('span', { class: 'm' }, i.memo)), itDel(i, i.name))); return; }
+        if (i.cat === 'memo') { out.push(h('div', { class: cls }, h('span', { class: 'no dot' }), h('button', { class: 'card note', 'aria-label': '메모 수정', onclick: () => memoSheet(d, i) }, links(i.memo, true)), itDel(i, '메모'))); return; }
+        if (i.cat === 'flight') { out.push(h('div', { class: cls }, h('span', { class: 'no air' }, svg(ICON.plane)), h('button', { class: 'card', 'aria-label': `${i.name} 항공편 열기`, onclick: () => flightSheet(d, i) }, h('b', {}, i.name), h('small', {}, flightLine(i) || '항공편'), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name))); return; }
         no++;
         if (prev && hasLoc(prev) && hasLoc(i)) out.push(h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기', 'aria-label': `${prev.name}에서 ${i.name}까지 직선 ${dist(prev, i)}, 길찾기` }, dist(prev, i)));
         prev = i;
         out.push(h('div', { class: cls, 'data-it': i.id }, h('span', { class: 'no', style: catColor(i.cat) }, String(no)),
-          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => openPlace(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, i.memo)), itDel(i, i.name)));
+          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => openPlace(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name)));
       });
       return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('button', { class: 'd', onclick: () => daySheet(t, jump), 'aria-label': `day ${d + 1}, 다른 날짜로 이동` }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘'), svg(ICON.down)), list.length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집')),
         out, h('div', { class: 'two' }, h('button', { onclick: () => go(`add/${t.id}/${d}`) }, '장소 추가'), h('button', { onclick: () => memoSheet(d) }, '메모 추가')));
@@ -451,12 +454,19 @@ const sheet = $('#sheet');
 function openSheet(...kids) { sheet.replaceChildren(...kids.flat(Infinity).filter(Boolean)); if (!sheet.open) sheet.showModal(); }
 sheet.onclick = e => { if (e.target === sheet) { const r = sheet.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) sheet.close(); } };
 function daySheet(t, pick) { openSheet(h('h2', {}, '날짜 선택'), [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('button', { class: 'opt', onclick: () => { sheet.close(); pick(d); } }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`)); })); }
+// 시간은 선택 사항이다. 넣은 시간이 없으면 입력칸 대신 [+ 시간 추가]만 보인다.
+function timeSlot(value) {
+  const input = h('input', { type: 'time', value, 'aria-label': '시간' }), el = h('div', { class: 'tslot' });
+  const show = on => el.replaceChildren(...(on ? [input, h('button', { type: 'button', class: 'tx0', 'aria-label': '시간 빼기', title: '시간 빼기', onkeydown: e => { if (e.key === 'Enter') e.stopPropagation(); }, onclick: () => { input.value = ''; show(false); el.firstChild.focus(); } }, '×')]
+    : [h('button', { type: 'button', class: 'tadd', onkeydown: e => { if (e.key === 'Enter') e.stopPropagation(); }, onclick: () => { show(true); input.focus(); } }, '+ 시간 추가')]));
+  show(!!value); return { el, input };
+}
 function itemSheet(i) {
   const t = curTrip(); let cat = i.cat;
-  const name = h('input', { value: i.name, maxlength: 100 }), time = h('input', { type: 'time', value: i.time }), memo = h('textarea', { rows: 3, maxlength: 1000, placeholder: '예약번호, 준비물 등' }), sel = h('select', {}, [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('option', { value: d, selected: d === i.day }, `day ${d + 1} · ${md(x)}/${wd(x)}`); }));
+  const name = h('input', { value: i.name, maxlength: 100 }), slot = timeSlot(i.time), time = slot.input, memo = h('textarea', { rows: 3, maxlength: 1000, placeholder: '예약번호, 준비물 등' }), sel = h('select', {}, [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('option', { value: d, selected: d === i.day }, `day ${d + 1} · ${md(x)}/${wd(x)}`); }));
   memo.value = i.memo;
   openSheet(h('h2', {}, '장소 수정'),
-    h('label', {}, '이름', name), catPick(cat, k => cat = k), h('div', { class: 'g2' }, h('label', {}, '날짜', sel), h('label', {}, '시간', time)), h('label', {}, '메모', memo),
+    h('label', {}, '이름', name), catPick(cat, k => cat = k), h('label', {}, '날짜', sel), slot.el, h('label', {}, '메모', memo),
     h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => remove(i, i.name) }, '삭제'), h('button', { class: 'cta', onclick: () => {
       const n = name.value.trim(); if (!n) return toast('이름을 입력하세요');
       const T = curTrip(), x = T.items.find(v => v.id === i.id); if (!x || x.del) { sheet.close(); return toast('이미 삭제된 장소입니다'); }

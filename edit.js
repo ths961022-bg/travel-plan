@@ -73,15 +73,15 @@ function addText(txt, d) {
   for (const [dd, l] of by) { const at = dayItems(t, dd), news = l.map(x => ({ time: '', memo: '', ...x, id: uid(), day: dd, order: 0, u: Date.now() })); t.items.push(...news); renum([...at, ...news], dd); news.forEach(x => ids.push(x.id)); n = dd; }
   day = n; selIds = new Set(ids); focusId = null; save(); return k;
 }
-const quickIn = d => { const e = h('input', { class: 'quick', 'data-q': d, placeholder: '+ 14:00 도톤보리', 'aria-label': `day ${d + 1}에 바로 추가`, title: '시각과 이름을 적고 Enter. 여러 줄을 붙여넣어도 됩니다.', maxlength: 200, onkeydown: k => { if (k.key === 'Escape') return e.blur(); const v = e.value.trim(); if (k.key !== 'Enter' || k.isComposing || !v) return; const i = parseLine(v); if (!i) return; e.value = ''; insert(d, [i]); $(`[data-q="${d}"]`)?.focus({ preventScroll: true }); } }); return e; };
+const quickIn = d => { const e = h('input', { class: 'quick', 'data-q': d, placeholder: '+ 장소 이름', 'aria-label': `day ${d + 1}에 바로 추가`, title: '이름을 적고 Enter. 시간도 넣으려면 "14:00 도톤보리"처럼 적으세요. 여러 줄을 붙여넣어도 됩니다.', maxlength: 200, onkeydown: k => { if (k.key === 'Escape') return e.blur(); const v = e.value.trim(); if (k.key !== 'Enter' || k.isComposing || !v) return; const i = parseLine(v); if (!i) return; e.value = ''; insert(d, [i]); $(`[data-q="${d}"]`)?.focus({ preventScroll: true }); } }); return e; };
 
 /* 칸 안에서 바로 고치기 */
 function editRow(i) {
-  const memo = i.cat === 'memo', time = h('input', { type: 'time', value: i.time, 'aria-label': '시간' }), name = h('input', { value: i.name, maxlength: 100, 'aria-label': '이름' }), m = h('textarea', { rows: Math.min(6, Math.max(2, i.memo.split('\n').length)), maxlength: 1000, 'aria-label': '메모', placeholder: '메모' }), cat = h('select', { 'aria-label': '분류' }, Object.entries(CATS).map(([k, v]) => h('option', { value: k, selected: k === i.cat }, v[0])));
+  const memo = i.cat === 'memo', slot = timeSlot(i.time), time = slot.input, name = h('input', { value: i.name, maxlength: 100, 'aria-label': '이름' }), m = h('textarea', { rows: Math.min(6, Math.max(2, i.memo.split('\n').length)), maxlength: 1000, 'aria-label': '메모', placeholder: '메모' }), cat = h('select', { 'aria-label': '분류' }, Object.entries(CATS).map(([k, v]) => h('option', { value: k, selected: k === i.cat }, v[0])));
   m.value = i.memo; let over = false;
   const end = (ok, keys) => { if (over) return; over = true; editId = null; const x = curTrip()?.items.find(v => v.id === i.id); if (ok && x && !x.del) { const v = memo ? { memo: m.value.trim() } : { name: name.value.trim() || i.name, time: time.value, cat: cat.value, memo: m.value.trim() }; if (memo && !v.memo) dropItem(curTrip(), i.id); else if (Object.keys(v).some(k => v[k] !== x[k])) Object.assign(x, v, { u: tick(x) }); save(); } else render(); if (keys) document.querySelector(`[data-it="${i.id}"] .card`)?.focus({ preventScroll: true }); };
   const el = h('div', { class: 'edit', 'data-it': i.id, onkeydown: e => { if (e.isComposing) return; if (e.key === 'Escape') { e.stopPropagation(); end(false, true); } else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); end(true, true); } } },
-    !memo && h('div', { class: 'eg' }, time, cat), !memo && name, m, h('small', {}, 'Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소'));
+    !memo && h('div', { class: 'eg' }, slot.el, cat), !memo && name, m, h('small', {}, 'Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소'));
   el.addEventListener('focusout', e => { if (!el.contains(e.relatedTarget)) setTimeout(() => { if (el.isConnected && !el.contains(document.activeElement) && document.hasFocus()) end(true); }); });
   setTimeout(() => { const f = memo ? m : name; if (el.isConnected && !el.contains(document.activeElement)) { f.focus(); f.select(); } }); return el;
 }
