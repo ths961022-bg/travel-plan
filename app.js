@@ -24,7 +24,10 @@ function h(tag, props = {}, ...kids) {
 }
 const icon = (name, label, onclick, cls = '') => h('button', { class: 'ico ' + cls, 'aria-label': label, onclick }, svg(ICON[name]));
 let toastTimer;
-function toast(m) { $('#toast').textContent = m; $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').hidden = true, 3500); }
+function toast(m, act) { // act: [버튼 글자, 누르면 할 일]
+  const e = $('#toast'); e.replaceChildren(h('span', {}, m), ...(act ? [h('button', { onclick: () => { e.hidden = true; act[1](); } }, act[0])] : [])); e.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => e.hidden = true, act ? 7000 : 3500);
+}
 
 /* ---------- 데이터 ---------- */
 // 받은 자료는 믿지 않고 형식과 길이를 다시 맞춘다.
@@ -93,7 +96,7 @@ async function startMap() {
     for (const l of style.layers) if (JSON.stringify(l.layout?.['text-field'] ?? '').includes('name')) l.layout['text-field'] = ['coalesce', ['get', 'name:ko'], ['get', 'name:latin'], ['get', 'name']];
     for (const l of style.layers) if (l.id === 'label_other') l.minzoom = 16; // 동네 이름은 크게 확대했을 때만 보인다.
     map = new maplibregl.Map({ container: mapEl, style, center: [127.9, 36.3], zoom: 5, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true } });
-    map.touchZoomRotate.disableRotation();
+    map.touchZoomRotate.disableRotation(); map.on('zoomend', drawPins);
     map.on('load', () => {
       map.addSource('path', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: 'path', type: 'line', source: 'path', paint: { 'line-color': '#555', 'line-width': 2, 'line-dasharray': [2, 2] } });
@@ -106,24 +109,36 @@ async function startMap() {
   } catch { mapEl.textContent = '지도를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; }
 }
 function hostMap(el) { (wide.matches && document.body.classList.contains('withmap') ? $('#sideHost') : el || $('#mapStore')).append(mapEl); }
-function mark(p, label, cat, big, onclick, title) {
-  const el = h('div', { class: 'pin' + (big ? ' big' : ''), style: catColor(cat), title }, label);
+function mark(p, label, cat, big, onclick, title, cls = '') {
+  const el = h('div', { class: `pin ${big ? 'big' : cls}`, style: catColor(cat), title }, label);
   if (onclick) el.onclick = e => { e.stopPropagation(); onclick(); };
   marks.push(new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
 }
 function drawMap() {
   if (!map) return;
+  fitMap(); drawPins(); // 확대 정도가 정해진 뒤 겹친 핀을 묶는다
+}
+function drawPins() {
   marks.forEach(m => m.remove()); marks = [];
+  const t = curTrip(); if (!t || !mapEl.offsetWidth) return;
+  for (const { ps } of pinGroups(places(t, day).filter(x => hasLoc(x.i)))) {
+    const { i, no } = ps[0];
+    if (ps.length === 1) { mark(i, String(no), i.cat, i.id === focusId, add ? null : () => focusPlace(i), i.name); continue; }
+    const at = k => ps.reduce((a, p) => a + p.i[k], 0) / ps.length;
+    mark({ lat: at('lat'), lng: at('lng') }, groupLabel(ps.map(p => p.no)), i.cat, false, add ? null : () => openGroup(ps), ps.map(p => p.i.name).join(', '), ps.some(p => p.i.id === focusId) ? 'many on' : 'many');
+  }
+  if (!add) return;
+  for (const r of add.results) mark(r, svg(CATS[r.cat][2]), r.cat, add.sel.includes(r), () => toggle(r), r.name);
+  for (const r of add.sel) if (!add.results.includes(r)) mark(r, svg(CATS[r.cat][2]), r.cat, true, null, r.name);
+  if (add.mode === 'mine' && add.pt) mark(add.pt, '', add.cat, true);
+}
+function fitMap() {
   const t = curTrip(); if (!t) return;
   const ps = places(t, day).filter(x => hasLoc(x.i));
-  for (const { i, no } of ps) mark(i, String(no), i.cat, i.id === focusId, add ? null : () => focusPlace(i), i.name);
   if (mapReady) map.getSource('path').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ps.length > 1 ? ps.map(x => [x.i.lng, x.i.lat]) : [] } });
   let pts = ps.map(x => x.i), key = [['add', 'map'].includes(route[0]) ? route[0] : 'trip', t.id, day, pts.map(p => p.id + p.lat + p.lng), wide.matches].join();
   if (add) {
     key = ['add', t.id, add.fit].join();
-    for (const r of add.results) mark(r, svg(CATS[r.cat][2]), r.cat, add.sel.includes(r), () => toggle(r), r.name);
-    for (const r of add.sel) if (!add.results.includes(r)) mark(r, svg(CATS[r.cat][2]), r.cat, true, null, r.name);
-    if (add.mode === 'mine' && add.pt) mark(add.pt, '', add.cat, true);
     if (add.results.length) pts = add.results;
   }
   if (!mapEl.offsetWidth || key === fitKey) return;
@@ -134,7 +149,7 @@ function drawMap() {
     return;
   }
   const la = pts.map(p => p.lat), lo = pts.map(p => p.lng);
-  map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: Math.min(60, mapEl.offsetHeight / 5), maxZoom: 15, duration: 0 });
+  map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: wide.matches ? { top: 100, bottom: 60, left: 60, right: 60 } : Math.min(60, mapEl.offsetHeight / 5), maxZoom: 15, duration: 0 });
 }
 function focusPlace(i) {
   focusId = i.id; drawMap();
@@ -167,7 +182,7 @@ function onRoute() {
     else { state.trips.push(clean(exampleTrip(iso(dt(today(), 14))))); persist(); }
     return back('trip/example5days');
   }
-  if (route[1] !== old[1]) { day = 0; focusId = null; }
+  if (route[1] !== old[1]) { const t = curTrip(); day = t ? Math.max(0, todayIdx(t)) : 0; focusId = null; if (t) delete scrolls['trip/' + t.id]; }
   if (route[0] === 'add') { day = +route[2] || 0; add = { mode: '', results: [], sel: [], fit: 0, cat: route[3] || 'see', msg: '' }; } else add = null;
   if (route[0] === 'edit') picked = new Set();
   render();
@@ -187,7 +202,7 @@ function render() {
   const [kids, host] = (SCREENS[r] || SCREENS.home)(t);
   $('#panel').replaceChildren(...kids.filter(Boolean)); $('#panel').dataset.key = route.join('/');
   hostMap(host); sideDays(t);
-  const n = $('.scroll'); if (n) { n.scrollTop = scrolls[route.join('/')] || 0; if (r === 'trip') n.onscroll = spy; }
+  const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')]; if (to == null && r === 'trip' && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (r === 'trip') n.onscroll = spy; }
   if (r === 'map') cardSpy();
   if (r === 'talk' && n) n.scrollTop = n.scrollHeight;
   map?.resize(); drawMap();
@@ -222,7 +237,7 @@ const SCREENS = {
     const up = state.trips.filter(t => end(t) >= now).sort((a, b) => a.start < b.start ? -1 : 1), past = state.trips.filter(t => end(t) < now).sort((a, b) => a.start < b.start ? 1 : -1);
     const row = t => { const n = Math.round((Date.parse(t.start) - Date.parse(now)) / 864e5);
       return h('button', { class: 'trip', onclick: () => go('trip/' + t.id) }, ava(t.name), h('span', { class: 't' }, h('b', {}, t.name), h('small', {}, `${period(t.start, t.days)} · 장소 ${live(t).filter(isPlace).length}곳`)), end(t) >= now && h('span', { class: 'dday' }, n > 0 ? 'D-' + n : '여행 중')); };
-    return [[h('div', { class: 'scroll' }, h('div', { class: 'wrap home' }, h('h1', {}, '어디로 떠나시나요?'),
+    return [[h('div', { class: 'scroll' }, h('div', { class: 'wrap home' }, installCard(), up.map(nowCard), h('h1', {}, '어디로 떠나시나요?'),
       h('button', { class: 'where', onclick: () => { draft = { cities: [] }; go('city'); } }, '도시를 골라 여행 일정 만들기', svg(ICON.search)),
       h('h2', {}, '다가오는 여행'), up.length ? up.map(row) : h('div', { class: 'none' }, '아직 등록한 여행이 없어요.'),
       past.length ? [h('h2', {}, '지난 여행'), past.map(row)] : null,
@@ -287,7 +302,7 @@ const SCREENS = {
       h('div', { class: 'week wrap' }, [...'일월화수목금토'].map(x => h('span', {}, x))), box, h('div', { class: 'foot wrap' }, cta)]];
   },
   trip(t) {
-    const host = h('div', { class: 'host' });
+    const host = h('div', { class: 'host' }), now = todayIdx(t);
     const secs = [...Array(dayCount(t)).keys()].map(d => {
       const list = dayItems(t, d), x = dt(t.start, d), out = []; let no = 0, prev = null;
       list.forEach((i, k) => {
@@ -298,9 +313,9 @@ const SCREENS = {
         if (prev && hasLoc(prev) && hasLoc(i)) out.push(h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기', 'aria-label': `${prev.name}에서 ${i.name}까지 직선 ${dist(prev, i)}, 길찾기` }, dist(prev, i)));
         prev = i;
         out.push(h('div', { class: cls, 'data-it': i.id }, h('span', { class: 'no', style: catColor(i.cat) }, String(no)),
-          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => itemSheet(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, i.memo))));
+          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => placeSheet(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, i.memo))));
       });
-      return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('button', { class: 'd', onclick: () => daySheet(t, jump), 'aria-label': `day ${d + 1}, 다른 날짜로 이동` }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), svg(ICON.down)), list.length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집')),
+      return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('button', { class: 'd', onclick: () => daySheet(t, jump), 'aria-label': `day ${d + 1}, 다른 날짜로 이동` }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘'), svg(ICON.down)), list.length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집')),
         out, h('div', { class: 'two' }, h('button', { onclick: () => go(`add/${t.id}/${d}`) }, '장소 추가'), h('button', { onclick: () => memoSheet(d) }, '메모 추가')));
     });
     return [[bar('', h('span', { class: 't' }), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => tripSheet(t))),
@@ -314,8 +329,8 @@ const SCREENS = {
     return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, t.name), h('small', {}, period(t.start, t.days))), icon('share', '공유', shareSheet), icon('menu', '메뉴', () => tripSheet(t))),
       h('div', { class: 'full' }, host, locBtn()), h('div', { class: 'chips' }, dayChips(t, d => { day = d; focusId = null; render(); })),
       h('div', { class: 'cards' }, ps.length ? ps.map(({ i, no }) => h('div', { class: 'pc', 'data-pc': i.id }, h('span', { class: 'thumb', style: catColor(i.cat) }, svg(CATS[i.cat][2])),
-        h('button', { class: 't', onclick: () => itemSheet(i) }, h('b', {}, `${no}. ${i.name}`), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · '))),
-        hasLoc(i) && h('a', { class: 'round', href: routeUrl(prevOf(t, i), i), target: '_blank', rel: 'noopener', 'aria-label': `${i.name} 길찾기` }, svg(ICON.route)))) : h('button', { class: 'cta gray', onclick: () => go(`add/${t.id}/${day}`) }, `day${day + 1} 장소 추가`))], host];
+        h('button', { class: 't', onclick: () => placeSheet(i) }, h('b', {}, `${no}. ${i.name}`), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · '))),
+        hasLoc(i) && wayBtn(t, i, 'round', svg(ICON.route)))) : h('button', { class: 'cta gray', onclick: () => go(`add/${t.id}/${day}`) }, `day${day + 1} 장소 추가`))], host];
   },
   edit(t) {
     const box = h('div', { class: 'scroll' }), foot = h('div', { class: 'foot duo' });
@@ -331,7 +346,7 @@ const SCREENS = {
     }
     function bottom() {
       const n = picked.size, T = curTrip();
-      foot.replaceChildren(h('button', { class: 'cta gray', disabled: !n, onclick: () => { if (!confirm(`선택한 ${n}개를 삭제할까요?`)) return; T.items = T.items.map(i => picked.has(i.id) ? { id: i.id, del: 1, u: tick(i) } : i); picked = new Set(); save(); } }, '삭제'),
+      foot.replaceChildren(h('button', { class: 'cta gray', disabled: !n, onclick: () => { const olds = T.items.filter(i => picked.has(i.id) && !i.del); olds.forEach(i => dropItem(T, i.id)); picked = new Set(); save(); undoable(T, olds, `${olds.length}개를 삭제했어요`); } }, '삭제'),
         h('button', { class: 'cta gray', disabled: !n, onclick: () => daySheet(T, d => { for (const i of live(T).filter(i => picked.has(i.id) && i.day !== d).sort((a, b) => a.day - b.day || a.order - b.order)) Object.assign(i, { order: nextOrder(T, d), day: d, u: tick(i) }); picked = new Set(); save(); }) }, '다른 날로 이동'));
     }
     bottom();
@@ -440,15 +455,14 @@ function itemSheet(i) {
   const t = curTrip(); let cat = i.cat;
   const name = h('input', { value: i.name, maxlength: 100 }), time = h('input', { type: 'time', value: i.time }), memo = h('textarea', { rows: 3, maxlength: 1000, placeholder: '예약번호, 준비물 등' }), sel = h('select', {}, [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('option', { value: d, selected: d === i.day }, `day ${d + 1} · ${md(x)}/${wd(x)}`); }));
   memo.value = i.memo;
-  openSheet(h('h2', {}, i.name), hasLoc(i) && h('div', { class: 'pills', style: 'margin-bottom:16px' }, h('a', { class: 'pill blue', href: routeUrl(prevOf(t, i), i), target: '_blank', rel: 'noopener' }, '길찾기'),
-      h('button', { class: 'pill', onclick: () => { sheet.close(); day = i.day; focusId = i.id; if (wide.matches) { drawMap(); map?.easeTo({ center: [i.lng, i.lat], zoom: 15 }); } else if (route[0] === 'map') render(); else { go('map/' + t.id); } } }, '지도에서 보기')),
+  openSheet(h('h2', {}, '장소 수정'),
     h('label', {}, '이름', name), catPick(cat, k => cat = k), h('div', { class: 'g2' }, h('label', {}, '날짜', sel), h('label', {}, '시간', time)), h('label', {}, '메모', memo),
     h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => remove(i, i.name) }, '삭제'), h('button', { class: 'cta', onclick: () => {
       const n = name.value.trim(); if (!n) return toast('이름을 입력하세요');
       const T = curTrip(), x = T.items.find(v => v.id === i.id); if (!x || x.del) { sheet.close(); return toast('이미 삭제된 장소입니다'); }
       const d = +sel.value; if (d !== x.day) x.order = nextOrder(T, d); Object.assign(x, { name: n, cat, day: d, time: time.value, memo: memo.value.trim(), u: tick(x) }); sheet.close(); save(); } }, '저장')));
 }
-function remove(i, label) { if (!confirm(`'${label}' 삭제할까요?`)) return; const t = curTrip(), k = t.items.findIndex(x => x.id === i.id); if (k >= 0) t.items[k] = { id: i.id, del: 1, u: tick(t.items[k]) }; sheet.close(); save(); } // 일행에게도 삭제가 전달되도록 표시만 남긴다.
+function remove(i, label) { const t = curTrip(), old = t.items.find(x => x.id === i.id); sheet.close(); if (!old || old.del) return save(); dropItem(t, i.id); save(); undoable(t, [old], `'${label.slice(0, 20)}' 삭제했어요`); } // 일행에게도 삭제가 전달되도록 표시만 남긴다.
 function memoSheet(d, i) {
   const m = h('textarea', { rows: 5, maxlength: 1000, 'aria-label': '메모', placeholder: '이동 방법, 챙길 것 등을 적어 두세요' }); m.value = i?.memo || '';
   openSheet(h('h2', {}, i ? '메모 수정' : '메모 추가'), m, h('div', { class: i ? 'g2' : '', style: 'margin-top:14px' }, i && h('button', { class: 'cta gray', onclick: () => remove(i, '메모') }, '삭제'), h('button', { class: 'cta', onclick: () => {

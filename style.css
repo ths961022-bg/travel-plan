@@ -160,3 +160,14 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 #sheet .err.ok{color:#0a7d6c}#sheet .cta+.err{margin:10px 0 12px}
 #sheet .src{margin:10px 0 16px;font-size:13px}
 .cta.soft{background:#e3efff;color:#1f6fd6}.cta.soft:disabled{color:#9db9dd}
+/* 여행 중 화면·장소 보기·되돌리기·설치 안내 */
+.pin.many{width:auto;min-width:30px;padding:0 9px;border-radius:13px;background:var(--dark);border:2px solid #fff;box-sizing:content-box;height:22px;white-space:nowrap}.pin.many.on{background:var(--blue);z-index:2}
+.dayh .d em{padding:2px 8px;border-radius:10px;background:var(--blue);color:#fff;font-size:12px;font-style:normal}
+.now{margin-bottom:28px;padding:18px;border-radius:12px;background:#eef5ff}.now .nb{display:block;width:100%}
+.now small,.now span,.now em,.now b{display:block}.now small{color:#666;font-size:13px}.now em{margin-top:12px;color:#1f6fd6;font-size:14px;font-weight:700;font-style:normal}
+.now b{font-size:22px;line-height:1.35;color:var(--dark)}.now span{color:#555;font-size:15px}.now .nm{margin-top:6px;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+a.cta{display:grid;place-items:center}.now .cta{margin-top:14px}
+#sheet .meta{margin-top:-8px}.memo{margin-bottom:16px;padding:14px;border-radius:8px;background:#f7f8fa;color:var(--dark);font-size:16px;white-space:pre-wrap}
+.opt.mid{margin-top:8px;border:0;text-align:center;color:#666}
+#toast:not([hidden]){display:flex;align-items:center;gap:8px;width:max-content}#toast button{flex:none;min-height:44px;margin:-12px -10px -12px 4px;padding:0 10px;color:#9cc8ff;font-weight:700}
+.inst{position:relative;margin-bottom:28px;padding:16px 18px;border:1px solid var(--line);border-radius:12px;font-size:14px;color:#555}.inst b{font-size:16px;color:var(--dark)}.inst .ico{position:absolute;right:4px;top:4px;font-size:20px;color:#999}.inst ol{margin:8px 0;padding-left:20px}.inst p{margin:0;color:var(--sub);font-size:13px}

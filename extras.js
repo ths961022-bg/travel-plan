@@ -73,7 +73,7 @@ const EXTRA_SCREENS = {
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) submit(); };
     return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '체크리스트'))), h('div', { class: 'scroll' }, h('div', { class: 'list', id: 'live' }, h('p', { class: 'cnt' }, list.length ? `${list.length}개 중 ${done}개 완료` : '챙길 것과 할 일을 적어 두세요.'),
       !list.length && h('button', { class: 'pill blue', onclick: () => put(BASIC) }, '기본 준비물 넣기'),
-      list.map(i => h('div', { class: 'ck' + (i.done ? ' done' : '') }, h('label', {}, h('input', { type: 'checkbox', checked: i.done, onchange: e => { putItem(curTrip(), i, { done: e.target.checked }); persist(); swapLive(); } }), h('span', {}, i.name)), h('button', { class: 'ico', 'aria-label': `${i.name} 삭제`, onclick: () => { dropItem(curTrip(), i.id); persist(); swapLive(); } }, '×'))))),
+      list.map(i => h('div', { class: 'ck' + (i.done ? ' done' : '') }, h('label', {}, h('input', { type: 'checkbox', checked: i.done, onchange: e => { putItem(curTrip(), i, { done: e.target.checked }); persist(); swapLive(); } }), h('span', {}, i.name)), h('button', { class: 'ico', 'aria-label': `${i.name} 삭제`, onclick: () => { const T = curTrip(), old = T.items.find(x => x.id === i.id); dropItem(T, i.id); persist(); swapLive(); if (old && !old.del) undoable(T, [old], `'${i.name.slice(0, 20)}' 삭제했어요`); } }, '×'))))),
       h('div', { class: 'foot say' }, input, h('button', { class: 'cta', onclick: submit }, '추가'))]];
   },
   cost(t) {
