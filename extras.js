@@ -26,18 +26,6 @@ function extraPills(t) {
     h('button', { class: 'pill', onclick: () => go('talk/' + t.id) }, '일행톡', n > 0 && h('span', { class: 'badge', 'aria-label': `새 메시지 ${n}개` }, String(n)))];
 }
 /* 항공편 */
-const flightLine = i => [[i.from, i.time].filter(Boolean).join(' '), [i.to, i.end].filter(Boolean).join(' ')].filter(Boolean).join(' → ');
-function flightSheet(d, i) {
-  const t = curTrip(), inp = (v, p = {}) => h('input', { value: v || '', maxlength: 30, ...p });
-  const name = inp(i?.name, { placeholder: '예: 대한항공 KE723', maxlength: 60 }), from = inp(i?.from, { placeholder: '인천' }), to = inp(i?.to, { placeholder: '간사이' }), time = inp(i?.time, { type: 'time' }), end = inp(i?.end, { type: 'time' }), memo = h('textarea', { rows: 2, maxlength: 1000, placeholder: '예약번호, 터미널, 좌석 등' }); memo.value = i?.memo || '';
-  const sel = h('select', {}, [...Array(dayCount(t)).keys()].map(k => { const x = dt(t.start, k); return h('option', { value: k, selected: k === (i?.day ?? d) }, `day ${k + 1} · ${md(x)}/${wd(x)}`); }));
-  openSheet(h('h2', {}, i ? '항공편 수정' : '항공편 추가'), h('label', {}, '항공사·편명', name), h('div', { class: 'g2' }, h('label', {}, '출발지', from), h('label', {}, '도착지', to)), h('label', {}, '출발 날짜', sel), h('div', { class: 'g2' }, h('label', {}, '출발 시각', time), h('label', {}, '도착 시각', end)), h('label', {}, '메모', memo),
-    h('div', { class: i ? 'g2' : '' }, i && h('button', { class: 'cta gray', onclick: () => remove(i, i.name) }, '삭제'), h('button', { class: 'cta', onclick: () => {
-      const T = curTrip(), v = { cat: 'flight', name: name.value.trim(), from: from.value.trim(), to: to.value.trim(), time: time.value, end: end.value, memo: memo.value.trim(), day: +sel.value };
-      if (!v.name) return toast('편명을 입력하세요');
-      if (!i || i.day !== v.day) { const o = dayItems(T, v.day), n = v.time ? o.find(x => x.time && x.time > v.time) : null; v.order = n ? n.order - .5 : v.time && o.length && !o.some(x => x.time) ? o[0].order - 1 : nextOrder(T, v.day); }
-      putItem(T, i, v); sheet.close(); save(); } }, '저장')));
-}
 /* 가계부 */
 async function rateOf(cur) {
   if (cur === 'KRW') return 1;
