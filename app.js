@@ -53,7 +53,7 @@ let state = { trips: [] };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { trips: s.trips.map(clean) }; }
 catch { localStorage.setItem(KEY + '-손상-' + Date.now(), localStorage.getItem(KEY) || ''); } // 읽지 못한 원본은 따로 남긴다.
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { toast('저장 공간이 부족해 저장하지 못했습니다'); } pushAll(); }
-function save() { persist(); render(); }
+function save() { note(); persist(); render(); }
 const tick = o => Math.max(Date.now(), (o?.u || 0) + 1); // 기기 시계가 조금 달라도 나중에 고친 쪽이 이기게 한다.
 addEventListener('storage', e => { if (e.key === KEY && e.newValue) { state = JSON.parse(e.newValue); if (!$('#sheet').open) render(); } });
 // 장소마다 더 나중에 고친 쪽을 남긴다.
@@ -103,7 +103,7 @@ async function startMap() {
       mapReady = true; drawMap();
       mapEl.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'); // 출처는 ⓘ를 누르면 펼쳐진다.
     });
-    map.on('click', e => { if (add?.mode === 'mine') { const p = e.lngLat.wrap(); add.pt = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) }; drawMap(); mineState(); } });
+    map.on('click', e => { mapPick(e.lngLat.wrap()); if (add?.mode === 'mine') { const p = e.lngLat.wrap(); add.pt = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) }; drawMap(); mineState(); } });
     new ResizeObserver(() => { map.resize(); if (mapEl.offsetWidth) drawMap(); }).observe(mapEl);
     drawMap();
   } catch { mapEl.textContent = '지도를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; }
@@ -127,6 +127,7 @@ function drawPins() {
     const at = k => ps.reduce((a, p) => a + p.i[k], 0) / ps.length;
     mark({ lat: at('lat'), lng: at('lng') }, groupLabel(ps.map(p => p.no)), i.cat, false, add ? null : () => openGroup(ps), ps.map(p => p.i.name).join(', '), ps.some(p => p.i.id === focusId) ? 'many on' : 'many', ps.map(p => p.i.id));
   }
+  if (!add && wide.matches && pane === 'find' && route[0] === 'trip') for (const r of found) mark(r, svg(CATS[r.cat][2]), r.cat, false, () => addFound(r), `${r.name} · 누르면 추가`, 'cand2', [r]);
   if (!add) return;
   for (const r of add.results) mark(r, svg(CATS[r.cat][2]), r.cat, add.sel.includes(r), () => toggle(r), r.name, '', [r]);
   for (const r of add.sel) if (!add.results.includes(r)) mark(r, svg(CATS[r.cat][2]), r.cat, true, null, r.name);
@@ -201,12 +202,12 @@ function render() {
   document.body.classList.toggle('withmap', !!t && !EXTRA_SCREENS[r]); document.body.dataset.screen = SCREENS[r] ? r : 'home'; drawTop(t);
   $('#mapStore').append(mapEl);
   const [kids, host] = (SCREENS[r] || SCREENS.home)(t);
-  $('#panel').replaceChildren(...kids.filter(Boolean)); $('#panel').dataset.key = route.join('/');
+  const draftText = holdDraft(); $('#panel').replaceChildren(...kids.filter(Boolean)); draftText(); $('#panel').dataset.key = route.join('/');
   hostMap(host); if (t && wide.matches) afterBoard(t); sideDays(t);
   const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')]; if (to == null && r === 'trip' && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (r === 'trip') n.onscroll = spy; }
   if (r === 'map') cardSpy();
   if (r === 'talk' && n) n.scrollTop = n.scrollHeight;
-  map?.resize(); drawMap();
+  map?.resize(); drawMap(); rebase();
 }
 wide.onchange = render;
 const bar = (parent, ...rest) => h('div', { class: 'bar' }, parent != null && icon('back', '뒤로', () => back(parent)), ...rest);
