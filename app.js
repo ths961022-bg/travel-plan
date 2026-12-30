@@ -173,12 +173,12 @@ $('#mapBox').append(locBtn());
 /* ---------- 화면 이동 ---------- */
 let route = ['home'], day = 0, draft = null, add = null, picked = new Set();
 const go = p => { location.hash = '/' + p; }, back = p => location.replace('#/' + p);
-const ROUTES = ['trip', 'map', 'edit', 'add', 'prep'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : null;
+const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : null;
 const scrolls = {};
 function onRoute() {
   if (/^#[trd]=/.test(location.hash)) return fromHash();
   const p = location.hash.replace(/^#\//, '').split('/'), old = route;
-  const moved = { check: 'prep', cost: 'prep', talk: 'trip' }[p[0]]; if (moved) return back(moved + '/' + p[1]); // 예전 주소
+  const moved = { prep: 'check', talk: 'trip' }[p[0]]; if (moved) return back(moved + '/' + p[1]); // 예전 주소
   route = p[0] ? p : ['home'];
   if ($('#sheet').open) $('#sheet').close();
   if (route[0] === 'example') {
@@ -209,17 +209,27 @@ function render() {
   const draftText = holdDraft(); $('#panel').replaceChildren(...kids.filter(Boolean)); draftText(); $('#panel').dataset.key = route.join('/');
   hostMap(host); if (t && wide.matches) afterBoard(t); sideDays(t);
   const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')]; if (to == null && r === 'trip' && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (r === 'trip') n.onscroll = spy; }
-  if (r === 'map') cardSpy();
+  if (r === 'map') cardSpy(); if (r === 'trip') markDay();
   map?.resize(); drawMap(); rebase();
 }
 wide.onchange = render;
 const bar = (parent, ...rest) => h('div', { class: 'bar' }, parent != null && icon('back', '뒤로', () => back(parent)), ...rest);
 const homeBtn = () => h('button', { class: 'brand', 'aria-label': '여행이야기 홈으로', title: '홈으로', onclick: () => go('') }, svg(ICON.home), '여행이야기');
 const dayChips = (t, pick) => [...Array(dayCount(t)).keys()].map(d => h('button', { 'aria-pressed': String(d === day), onclick: () => pick(d) }, 'day' + (d + 1)));
+// 휴대폰 일정의 날짜 줄. 좌우로 밀어 고르고, 아래로 넘기면 보고 있는 날짜가 따라온다.
+function dayBar(t) {
+  const now = todayIdx(t);
+  return h('div', { class: 'dbar' }, h('div', { class: 'days', role: 'group', 'aria-label': '날짜' }, [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('button', { 'data-d': d, 'aria-pressed': String(d === day), onclick: () => jump(d) }, h('b', {}, `day ${d + 1}`), h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('i', { title: '오늘' })); })),
+    live(t).length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집'));
+}
+function markDay() {
+  const box = $('.dbar .days'); if (!box) return;
+  box.querySelectorAll('[data-d]').forEach(e => { const on = +e.dataset.d === day; e.setAttribute('aria-pressed', String(on)); if (on) box.scrollTo({ left: e.offsetLeft - (box.clientWidth - e.offsetWidth) / 2, behavior: 'smooth' }); });
+}
 function jump(d) {
   day = d; focusId = null; if (wide.matches) { fitKey = ''; document.querySelector(`.board [data-day="${d}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' }); } const s = $('.scroll'), sec = document.querySelector(`[data-day="${d}"]`);
   if (s && sec) { hold = Date.now() + 700; s.scrollTo({ top: sec.offsetTop - ($('.strip')?.offsetHeight || 0), behavior: 'smooth' }); }
-  sideDays(curTrip()); drawMap();
+  markDay(); sideDays(curTrip()); drawMap();
 }
 // 일정을 넘기면 지도도 그 날로 바뀐다.
 let hold = 0, spyT;
@@ -229,7 +239,7 @@ function spy() {
     const s = $('.scroll'), y = s.scrollTop + ($('.strip')?.offsetHeight || 0) + 60;
     let d = 0; document.querySelectorAll('[data-day]').forEach(e => { if (e.offsetTop <= y) d = +e.dataset.day; });
     if (s.scrollTop > 0 && s.scrollTop + s.clientHeight >= s.scrollHeight - 2 && !places(curTrip(), d).length) return;
-    if (d !== day) { day = d; focusId = null; sideDays(curTrip()); drawMap(); }
+    if (d !== day) { day = d; focusId = null; markDay(); sideDays(curTrip()); drawMap(); }
   }, 120);
 }
 
@@ -313,13 +323,13 @@ const SCREENS = {
         out.push(h('div', { class: cls, 'data-it': i.id }, h('span', { class: 'no', style: catColor(i.cat) }, String(no)),
           h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => openPlace(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name)));
       });
-      return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('button', { class: 'd', onclick: () => daySheet(t, jump), 'aria-label': `day ${d + 1}, 다른 날짜로 이동` }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘'), svg(ICON.down)), list.length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집')),
+      return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('h2', { class: 'd' }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘')), dayDel(d)),
         out, h('div', { class: 'two' }, h('button', { onclick: () => go(`add/${t.id}/${d}`) }, '장소 추가'), h('button', { onclick: () => memoSheet(d) }, '메모 추가')));
     });
     return [[bar('', h('span', { class: 't' }, homeBtn()), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => tripSheet(t))),
       h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, h('h1', {}, t.name, ' ', h('button', { onclick: () => tripSheet(t) }, '편집')), h('p', {}, period(t.start, t.days)), t.room && syncOn() && h('p', { id: 'syncState', role: 'status', 'data-s': conns.get(t.id)?.state || 'wait' }, STATES[conns.get(t.id)?.state || 'wait']),
-        h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ 일행과 함께 일정짜기'), extraPills(t))),
-        h('div', { class: 'strip' }, host, h('button', { class: 'open', 'aria-label': '지도 크게 보기', onclick: () => go('map/' + t.id) })), secs, h('div', { style: 'height:30vh' }))], host];
+        h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ Together'), extraPills(t))),
+        h('div', { class: 'strip' }, h('div', { class: 'smap' }, host, h('button', { class: 'open', 'aria-label': '지도 크게 보기', onclick: () => go('map/' + t.id) })), dayBar(t)), secs, h('div', { style: 'height:30vh' }))], host];
   },
   map(t) {
     const host = h('div', { class: 'host' }), ps = places(t, day);
@@ -504,7 +514,7 @@ const localNote = () => LOCAL && h('p', { class: 'err' }, '지금은 인터넷�
 function shareSheet() {
   const t = curTrip(); if (!syncOn()) return copySheet();
   const copy = h('button', { class: 'opt', onclick: copySheet }, '지금 일정만 사본으로 보내기');
-  if (!t.room) return openSheet(h('h2', {}, '일행과 함께 일정짜기'), h('p', {}, '링크로 들어온 일행과 일정, 체크리스트, 가계부를 실시간으로 함께 써요. 누가 고치면 모두의 화면에 바로 반영됩니다.'), h('p', {}, '내용은 암호화해서 공유 서버에 올라가요. 링크를 가진 사람은 누구나 보고 고칠 수 있으니 일행에게만 보내 주세요.'),
+  if (!t.room) return openSheet(h('h2', {}, 'Together'), h('p', {}, '링크로 들어온 일행과 일정, 체크리스트, 가계부를 실시간으로 함께 써요. 누가 고치면 모두의 화면에 바로 반영됩니다.'), h('p', {}, '내용은 암호화해서 공유 서버에 올라가요. 링크를 가진 사람은 누구나 보고 고칠 수 있으니 일행에게만 보내 주세요.'),
     h('button', { class: 'cta', onclick: () => { curTrip().room = newSecret(); save(); shareSheet(); } }, '실시간 공유 시작'), copy);
   const url = location.origin + location.pathname + '#r=' + t.room, box = h('textarea', { id: 'shareUrl', rows: 2, readonly: true, 'aria-label': '초대 링크' }); box.value = url;
   openSheet(h('h2', {}, '일행 초대'), h('p', {}, '이 링크를 일행에게 보내면 함께 일정을 짤 수 있어요. 아이폰 홈 화면 앱에서는 첫 화면의 [일행에게 받은 일정 열기]에 붙여넣으면 돼요.'), linked() && h('p', {}, '링크를 가진 사람은 누구나 이 여행을 보고 고칠 수 있으니 일행에게만 보내 주세요.'), localNote(), box,

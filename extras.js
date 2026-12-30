@@ -12,8 +12,8 @@ function putItem(t, i, v) { const x = i && t.items.find(y => y.id === i.id); if 
 function dropItem(t, id) { const k = t.items.findIndex(x => x.id === id); if (k >= 0) t.items[k] = { id, del: 1, u: tick(t.items[k]) }; }
 function extraPills(t) {
   const c = ex(t, 'check'), sum = ex(t, 'cost').reduce((a, i) => a + i.amt * i.rate, 0);
-  return [h('button', { class: 'pill', onclick: () => flightSheet(day) }, '+ 항공편'), h('button', { class: 'pill', onclick: () => go(`add/${t.id}/${day}/stay`) }, '+ 숙소'),
-    h('button', { class: 'pill mob', onclick: () => go('prep/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '') + ' · 가계부' + (sum ? ' ' + won(sum) : ''))];
+  return [h('button', { class: 'pill', onclick: () => bookSheet(day) }, '+ 항공권·숙소'),
+    h('button', { class: 'pill mob', onclick: () => go('check/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '')), h('button', { class: 'pill mob', onclick: () => go('cost/' + t.id) }, '가계부' + (sum ? ' ' + won(sum) : ''))];
 }
 /* 항공편 */
 /* 가계부 */
@@ -41,13 +41,16 @@ function costSheet(i) {
       putItem(curTrip(), i, v); sheet.close(); save(); } }, '저장')));
 }
 const EXTRA_SCREENS = {
-  prep(t) { // 체크리스트와 가계부를 한 페이지에 보여 준다. .live 안쪽만 다시 그려 쓰던 글을 지킨다.
+  check(t) { // .live 안쪽만 다시 그려 쓰던 글을 지킨다.
     const input = h('input', { id: 'checkIn', maxlength: 100, placeholder: '준비물, 할 일 추가', 'aria-label': '체크리스트 항목', enterkeyhint: 'done' });
     const submit = () => { const v = input.value.trim(); if (v) { putChecks([v]); input.value = ''; } input.focus(); };
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) submit(); };
-    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '체크리스트·가계부'))), h('div', { class: 'scroll' }, h('div', { class: 'prep' },
-      h('section', { 'aria-label': '체크리스트' }, h('div', { class: 'ph' }, h('h2', {}, '체크리스트')), h('div', { class: 'say' }, input, h('button', { class: 'cta', onclick: submit }, '추가')), checkLive(t)),
-      h('section', { 'aria-label': '가계부' }, h('div', { class: 'ph' }, h('h2', {}, svg('M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9.500v5m12-5v5'), '지출내역'), h('button', { class: 'pill sm blue', onclick: () => costSheet() }, '지출 추가')), costLive(t))))]];
+    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '체크리스트'))), h('div', { class: 'scroll' }, h('section', { class: 'prep pcheck', 'aria-label': '체크리스트' },
+      wide.matches && h('div', { class: 'ph' }, h('h2', {}, '체크리스트')), h('div', { class: 'say' }, input, h('button', { class: 'cta', onclick: submit }, '추가')), checkLive(t)))]];
+  },
+  cost(t) {
+    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '가계부'))), h('div', { class: 'scroll' }, h('section', { class: 'prep', 'aria-label': '가계부' },
+      h('div', { class: 'ph' }, h('h2', {}, svg('M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9.500v5m12-5v5'), '지출내역'), h('button', { class: 'pill sm blue', onclick: () => costSheet() }, '지출 추가')), costLive(t)))]];
   }
 };
 function putChecks(names) { const T = curTrip(); let o = Math.max(0, ...ex(T, 'check').map(i => i.order)); names.forEach(n => putItem(T, null, { cat: 'check', name: n, done: false, order: ++o })); persist(); swapLive(); }
@@ -95,9 +98,9 @@ function costLive(t) {
 const quickCost = () => [...document.querySelectorAll('.costq input,.costq select')];
 function swapLive(fresh) {
   const t = curTrip(); drawTop(t);
-  const cur = document.querySelectorAll('.live'); if (!cur.length || !EXTRA_SCREENS[route[0]]) return render();
+  const cur = $('.live'); if (!cur || !EXTRA_SCREENS[route[0]]) return render();
   const old = fresh === true ? [] : quickCost(), at = old.indexOf(document.activeElement), s = $('.scroll'), y = s.scrollTop;
-  cur[0].replaceWith(checkLive(t)); cur[1].replaceWith(costLive(t));
+  cur.replaceWith((route[0] === 'cost' ? costLive : checkLive)(t));
   quickCost().forEach((e, k) => { if (old[k]) { e.value = old[k].value; if (k === at) e.focus({ preventScroll: true }); } }); s.scrollTop = y;
 }
 let later = false;

@@ -1,6 +1,6 @@
 'use strict';
 /* PC 화면(폭 900px 이상). 휴대폰 화면과 따로 그린다. */
-const TABS = [['trip', '일정'], ['prep', '체크리스트·가계부']];
+const TABS = [['trip', '일정'], ['check', '체크리스트'], ['cost', '가계부']];
 const total = t => ex(t, 'cost').reduce((a, i) => a + i.amt * i.rate, 0);
 function drawTop(t) {
   const top = $('#top'); top.hidden = !wide.matches; if (top.hidden) return;
@@ -9,7 +9,7 @@ function drawTop(t) {
     ...(t ? [h('select', { class: 'tpick', 'aria-label': '다른 여행으로 이동', onchange: e => go('trip/' + e.target.value) }, [...state.trips].sort((a, b) => a.start < b.start ? 1 : -1).map(x => h('option', { value: x.id, selected: x.id === t.id }, x.name))),
       h('span', { class: 'when' }, period(t.start, t.days)),
       h('nav', {}, TABS.map(([r, name]) => h('button', { 'aria-current': r === cur ? 'page' : 'false', onclick: () => go(r + '/' + t.id) }, name))),
-      h('span', { class: 'gap' }), h('button', { class: 'btn', onclick: () => tripSheet(curTrip()) }, '여행 편집'), h('button', { class: 'btn main', onclick: shareSheet }, '일행과 공유')]
+      h('span', { class: 'gap' }), h('button', { class: 'btn', onclick: () => tripSheet(curTrip()) }, '여행 편집'), h('button', { class: 'btn main', onclick: shareSheet }, 'Together')]
       : [h('span', { class: 'gap' }), linkBtn('btn'), h('button', { class: 'btn', onclick: importSheet }, '받은 일정 열기'), h('button', { class: 'btn', onclick: () => back('example') }, '예시 여행 보기'), h('button', { class: 'btn main', onclick: () => { draft = { cities: [] }; go('city'); } }, '새 여행')]));
 }
 
@@ -32,14 +32,14 @@ function boardScreen(t) {
     for (const i of list) { const p = isPlace(i); if (p) no++; out.push(boardItem(t, i, no, p && prev && hasLoc(prev) && hasLoc(i) && prev)); if (p) prev = i; }
     const items = h('div', { class: 'items' }, out, !list.length && h('p', { class: 'nil' }, '아직 일정이 없어요'));
     board.append(h('section', { class: 'day', 'data-day': d, ...dropZone(d, items) },
-      h('div', { class: 'dh', draggable: 'true', oncontextmenu: e => dayMenu(e, d), ondragstart: e => { drag = { day: d }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `day ${d + 1}`); }, ondragend: endDrag }, h('button', { class: 'd', title: '누르면 이 날의 지도, 끌면 다른 날과 맞바꾸기', onclick: () => jump(d) }, h('b', {}, `day ${d + 1}`), h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘'), h('small', {}, no ? no + '곳' : '')), h('button', { class: 'dots', 'aria-label': `day ${d + 1} 메뉴`, onclick: e => dayMenu(e, d) }, '⋯')), items, quickIn(d),
+      h('div', { class: 'dh', draggable: 'true', oncontextmenu: e => dayMenu(e, d), ondragstart: e => { drag = { day: d }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `day ${d + 1}`); }, ondragend: endDrag }, h('button', { class: 'd', title: '누르면 이 날의 지도, 끌면 다른 날과 맞바꾸기', onclick: () => jump(d) }, h('b', {}, `day ${d + 1}`), h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘'), h('small', {}, no ? no + '곳' : '')), h('button', { class: 'dots', 'aria-label': `day ${d + 1} 메뉴`, onclick: e => dayMenu(e, d) }, '⋯'), dayDel(d)), items, quickIn(d),
       h('div', { class: 'two' }, h('button', { onclick: () => { day = d; openFind(); } }, '장소 찾기'), h('button', { onclick: () => newMemo(d) }, '+ 메모'))));
   }
   board.append(h('button', { class: 'addday', title: '하루 늘리기', onclick: moreDay }, '+ 하루'));
   const s = conns.get(t.id)?.state || 'wait', c = ex(t, 'check');
   return [[h('div', { class: 'tool' }, h('span', { class: 'stat' }, `${dayCount(t)}일 · 장소 ${live(t).filter(isPlace).length}곳 · 준비물 ${c.filter(i => i.done).length}/${c.length} · 지출 ${won(total(t))}`), t.room && syncOn() && h('span', { id: 'syncState', role: 'status', 'data-s': s }, STATES[s]), h('span', { class: 'gap' }),
-    h('button', { class: 'btn', title: '되돌리기 (Ctrl+Z)', onclick: undo }, '↶ 되돌리기'), h('button', { class: 'btn', title: '다시 하기 (Ctrl+Y)', 'aria-label': '다시 하기', onclick: redo }, '↷'), h('button', { class: 'btn', onclick: helpSheet }, '단축키'),
-    h('button', { class: 'btn', onclick: () => flightSheet(day) }, '+ 항공편'), h('button', { class: 'btn', onclick: () => openFind('stay') }, '+ 숙소'), h('button', { class: 'btn main', onclick: () => openFind() }, '장소 찾기')), board], null];
+    h('button', { class: 'btn', title: '되돌리기 (Ctrl+Z)', 'aria-label': '되돌리기', onclick: undo }, '↶'), h('button', { class: 'btn', title: '다시 하기 (Ctrl+Y)', 'aria-label': '다시 하기', onclick: redo }, '↷'), h('button', { class: 'btn', onclick: helpSheet }, '단축키'),
+    h('button', { class: 'btn', onclick: () => bookSheet(day) }, '+ 항공권·숙소'), h('button', { class: 'btn main', onclick: () => openFind() }, '장소 찾기')), board], null];
 }
 
 /* 오른쪽 칸: 작은 지도, 고른 장소, 체크리스트, 가계부 */
@@ -58,8 +58,8 @@ function sideDays(t) {
     i && h('section', { class: 'pick' }, h('button', { class: 'del', 'aria-label': '닫기', onclick: () => { focusId = null; selIds.clear(); fitKey = ''; sideDays(curTrip()); drawMap(); } }, '×'), h('b', {}, i.name), h('p', {}, [`day ${i.day + 1}`, i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('div', { class: 'memo' }, links(i.memo)),
       h('div', { class: 'acts' }, hasLoc(i) && wayBtn(t, i, 'btn main', '길찾기'), h('button', { class: 'btn', onclick: () => { const v = curTrip().items.find(y => y.id === i.id); if (v && !v.del) itemSheet(v); } }, '이름·시간·메모 수정')), !hasLoc(i) && locPane(i)),
     ...(pane === 'find' ? [findPane()] : [
-    h('section', {}, head('체크리스트', c.length ? `${c.filter(v => v.done).length}/${c.length}` : '', 'prep'), c.slice(0, 6).map(v => h('label', { class: 'wck' + (v.done ? ' done' : '') }, h('input', { type: 'checkbox', checked: v.done, onchange: e => { putItem(curTrip(), v, { done: e.target.checked }); save(); } }), h('span', {}, v.name))), c.length > 6 && h('p', { class: 'more' }, `외 ${c.length - 6}개`), input),
-    h('section', {}, head('가계부', won(total(t)), 'prep', '내역·추가'), Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('p', { class: 'ln' }, h('span', {}, COST[k]), h('b', {}, won(v)))), !total(t) && h('p', { class: 'more' }, '아직 지출이 없어요'))])].filter(Boolean));
+    h('section', {}, head('체크리스트', c.length ? `${c.filter(v => v.done).length}/${c.length}` : '', 'check'), c.slice(0, 6).map(v => h('label', { class: 'wck' + (v.done ? ' done' : '') }, h('input', { type: 'checkbox', checked: v.done, onchange: e => { putItem(curTrip(), v, { done: e.target.checked }); save(); } }), h('span', {}, v.name))), c.length > 6 && h('p', { class: 'more' }, `외 ${c.length - 6}개`), input),
+    h('section', {}, head('가계부', won(total(t)), 'cost', '내역·추가'), Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('p', { class: 'ln' }, h('span', {}, COST[k]), h('b', {}, won(v)))), !total(t) && h('p', { class: 'more' }, '아직 지출이 없어요'))])].filter(Boolean));
   if (keep && $('#wCheck')) { const n = $('#wCheck'); n.value = keep[0]; if (keep[1]) n.focus(); }
   if (fk && $('#findIn')) { $('#findIn').focus(); $('#findIn').setSelectionRange(...fk); }
 }

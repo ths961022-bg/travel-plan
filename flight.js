@@ -26,7 +26,32 @@ async function findFlights(no, date) {
   if (!list.length) throw Error('이 날짜의 항공편을 찾지 못했어요. 편명과 날짜를 확인하거나 직접 입력해 주세요.');
   return list;
 }
-function flightSheet(d, i) {
+// 항공권과 숙소는 한 창에서 탭으로 나눈다. 탭을 오가도 쓰던 글은 그대로 남는다.
+function bookSheet(d, first = 'air') {
+  const forms = { air: flightForm(d), stay: stayForm(d) }, tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': '종류' }), box = h('div', {});
+  const show = k => { tabs.replaceChildren(...[['air', '항공권'], ['stay', '숙소']].map(([v, n]) => h('button', { type: 'button', 'aria-pressed': String(v === k), onclick: () => show(v) }, n))); box.replaceChildren(...forms[k].flat(Infinity).filter(Boolean)); };
+  show(first); openSheet(tabs, box);
+}
+function flightSheet(d, i) { i ? openSheet(h('h2', {}, '항공편 수정'), flightForm(d, i)) : bookSheet(d); }
+const dayPick = (t, d) => h('select', {}, [...Array(dayCount(t)).keys()].map(k => { const x = dt(t.start, k); return h('option', { value: k, selected: k === d }, `day ${k + 1} · ${md(x)}/${wd(x)}`); }));
+function stayForm(d) {
+  const t = curTrip(), name = h('input', { id: 'stayName', maxlength: 100, placeholder: '예: 솔라리아 호텔 교토', enterkeyhint: 'search' }), sel = dayPick(t, d), slot = timeSlot(''), memo = h('textarea', { rows: 2, maxlength: 1000, placeholder: '예약번호, 조식, 체크아웃 시간 등' }), msg = h('p', { class: 'err', role: 'status' }), list = h('div', {});
+  let at = null; const say = (m, ok) => { msg.textContent = m; msg.classList.toggle('ok', !!ok); };
+  name.oninput = () => { if (at) { at = null; say(''); } };
+  const pick = r => { name.value = r.name; at = { lat: r.lat, lng: r.lng }; list.replaceChildren(); say(`위치를 넣었어요${r.addr ? ': ' + r.addr : ''}`, true); };
+  const look = h('button', { type: 'button', class: 'cta soft', onclick: async () => {
+    const q = name.value.trim(); if (!q) return say('숙소 이름을 입력하세요.');
+    look.disabled = true; look.textContent = '찾는 중'; say(''); list.replaceChildren();
+    try { const c = t.cities[0], r = (await search({ q, ...(c ? { viewbox: [c.lng - .5, c.lat + .5, c.lng + .5, c.lat - .5].join() } : {}) })).slice(0, 6); if (q === name.value.trim()) { if (r.length) { say('맞는 곳을 고르세요.', true); list.append(...r.map(x => h('button', { type: 'button', class: 'opt', onclick: () => pick(x) }, x.name, h('span', {}, x.addr)))); } else say('찾지 못했어요. 현지어로 찾거나 이름만 저장해도 돼요.'); } }
+    catch { say('검색하지 못했어요. 이름만 저장해도 돼요.'); }
+    look.disabled = false; look.textContent = '위치 찾기';
+  } }, '위치 찾기');
+  name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) look.click(); };
+  return [h('label', {}, '숙소 이름', name), look, msg, list, h('label', {}, '체크인 날짜', sel), slot.el, h('label', {}, '메모', memo),
+    h('button', { class: 'cta', onclick: () => { const T = curTrip(), n = name.value.trim(), k = +sel.value; if (!n) return say('숙소 이름을 입력하세요.'); putItem(T, null, { cat: 'stay', name: n, day: k, order: nextOrder(T, k), time: slot.input.value, memo: memo.value.trim(), ...(at || {}) }); sheet.close(); save(); } }, '저장'),
+    h('button', { class: 'opt mid', onclick: () => { sheet.close(); day = +sel.value; wide.matches ? openFind('stay') : go(`add/${t.id}/${day}/stay`); } }, '지도에서 주변 숙소 찾기')];
+}
+function flightForm(d, i) {
   const t = curTrip(), inp = (v, p = {}) => h('input', { value: v || '', maxlength: 30, ...p });
   const name = inp(i?.name, { placeholder: '예: KE723', maxlength: 60, autocapitalize: 'characters', autocomplete: 'off' }), from = inp(i?.from, { placeholder: '인천' }), to = inp(i?.to, { placeholder: '간사이' }), time = inp(i?.time, { type: 'time' }), end = inp(i?.end, { type: 'time' }), memo = h('textarea', { rows: 2, maxlength: 1000, placeholder: '예약번호, 터미널, 좌석 등' }); memo.value = i?.memo || '';
   const sel = h('select', {}, [...Array(dayCount(t)).keys()].map(k => { const x = dt(t.start, k); return h('option', { value: k, selected: k === (i?.day ?? d) }, `day ${k + 1} · ${md(x)}/${wd(x)}`); }));
@@ -56,12 +81,12 @@ function flightSheet(d, i) {
     } catch (e) { say(e.message); }
     load.disabled = false; load.textContent = '불러오기';
   } }, '불러오기');
-  openSheet(h('h2', {}, i ? '항공편 수정' : '항공편 추가'), h('label', {}, '편명', name), h('label', {}, '출발 날짜', sel), FURL && [load, msg, picks,
+  return [h('label', {}, '편명', name), h('label', {}, '출발 날짜', sel), FURL && [load, msg, picks,
     h('p', { class: 'src' }, h('a', { href: 'https://aerodatabox.com', target: '_blank', rel: 'noopener noreferrer' }, '항공편 정보: AeroDataBox'))],
     h('div', { class: 'g2' }, h('label', {}, '출발지', from), h('label', {}, '도착지', to)), h('div', { class: 'g2' }, h('label', {}, '출발 시각', time), h('label', {}, '도착 시각', end)), h('label', {}, '메모', memo),
     h('div', { class: i ? 'g2' : '' }, i && h('button', { class: 'cta gray', onclick: () => remove(i, i.name) }, '삭제'), h('button', { class: 'cta', onclick: () => {
       const T = curTrip(), v = { cat: 'flight', name: name.value.trim(), from: from.value.trim(), to: to.value.trim(), time: time.value, end: end.value, memo: memo.value.trim(), day: +sel.value };
       if (!v.name) return toast('편명을 입력하세요');
       if (!i || i.day !== v.day) { const o = dayItems(T, v.day), n = v.time ? o.find(x => x.time && x.time > v.time) : null; v.order = n ? n.order - .5 : v.time && o.length && !o.some(x => x.time) ? o[0].order - 1 : nextOrder(T, v.day); }
-      putItem(T, i, v); sheet.close(); save(); } }, '저장')));
+      putItem(T, i, v); sheet.close(); save(); } }, '저장'))];
 }
