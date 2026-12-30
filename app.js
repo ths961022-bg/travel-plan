@@ -38,7 +38,7 @@ function clean(t) {
   const str = (v, n) => String(v ?? '').slice(0, n), num = v => typeof v === 'number' && Number.isFinite(v) ? v : 0;
   const geo = o => Number.isFinite(o.lat) && Number.isFinite(o.lng) && Math.abs(o.lat) <= 90 && Math.abs(o.lng) <= 180;
   if (!t || typeof t !== 'object' || !/^[a-z0-9]{1,40}$/.test(t.id) || !Array.isArray(t.items) || !/^\d{4}-\d{2}-\d{2}$/.test(t.start) || isNaN(Date.parse(t.start))) throw new Error('형식 오류');
-  const stamp = v => Math.min(num(v), Date.now() + 864e5), id = v => /^[a-z0-9]{1,40}$/.test(v) ? v : '', hm = v => /^\d\d:\d\d$/.test(v) ? v : '';
+  const stamp = v => Math.min(num(v), Date.now() + 864e5), id = v => /^[a-z0-9]{1,40}$/.test(v) ? v : '', hm = v => /^\d\d:\d\d$/.test(v) ? v : '', ymd = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)) ? v : '';
   return { id: t.id, name: str(t.name, 60) || '이름 없는 여행', start: t.start, days: Math.min(60, Math.max(1, Math.trunc(num(t.days)))), u: stamp(t.u), ...(/^[\w-]{22}$/.test(t.room) ? { room: t.room } : {}),
     cities: (Array.isArray(t.cities) ? t.cities : []).slice(0, 20).filter(c => c && geo(c)).map(c => ({ name: str(c.name, 60), lat: c.lat, lng: c.lng })),
     items: t.items.slice(0, 5000).filter(i => i && /^[a-z0-9]{1,40}$/.test(i.id)).map(i => {
@@ -48,7 +48,7 @@ function clean(t) {
       if (cat === 'flight') Object.assign(o, { from: str(i.from, 30), to: str(i.to, 30), end: hm(i.end) });
       if (cat === 'check') o.done = !!i.done;
       if (cat === 'talk') Object.assign(o, { by: id(i.by), at: stamp(i.at) });
-      if (cat === 'cost') Object.assign(o, { amt: Math.max(0, num(i.amt)), cur: Object.hasOwn(CURS, i.cur) ? i.cur : 'KRW', rate: num(i.rate) > 0 ? i.rate : 1, type: Object.hasOwn(COST, i.type) ? i.type : 'etc', payer: id(i.payer), who: (Array.isArray(i.who) ? i.who : []).map(id).filter(Boolean).slice(0, 50) });
+      if (cat === 'cost') Object.assign(o, { amt: Math.max(0, num(i.amt)), cur: Object.hasOwn(CURS, i.cur) ? i.cur : 'KRW', rate: num(i.rate) > 0 ? i.rate : 1, type: Object.hasOwn(COST, i.type) ? i.type : 'etc', payer: id(i.payer), who: (Array.isArray(i.who) ? i.who : []).map(id).filter(Boolean).slice(0, 50), date: ymd(i.date), detail: str(i.detail, 100), done: !!i.done });
       if (geo(i)) { o.lat = i.lat; o.lng = i.lng; } return o;
     }) };
 }
@@ -173,11 +173,12 @@ $('#mapBox').append(locBtn());
 /* ---------- 화면 이동 ---------- */
 let route = ['home'], day = 0, draft = null, add = null, picked = new Set();
 const go = p => { location.hash = '/' + p; }, back = p => location.replace('#/' + p);
-const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost', 'talk'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : null;
+const ROUTES = ['trip', 'map', 'edit', 'add', 'prep'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : null;
 const scrolls = {};
 function onRoute() {
   if (/^#[tr]=/.test(location.hash)) return fromHash();
   const p = location.hash.replace(/^#\//, '').split('/'), old = route;
+  const moved = { check: 'prep', cost: 'prep', talk: 'trip' }[p[0]]; if (moved) return back(moved + '/' + p[1]); // 예전 주소
   route = p[0] ? p : ['home'];
   if ($('#sheet').open) $('#sheet').close();
   if (route[0] === 'example') {
@@ -209,7 +210,6 @@ function render() {
   hostMap(host); if (t && wide.matches) afterBoard(t); sideDays(t);
   const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')]; if (to == null && r === 'trip' && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (r === 'trip') n.onscroll = spy; }
   if (r === 'map') cardSpy();
-  if (r === 'talk' && n) n.scrollTop = n.scrollHeight;
   map?.resize(); drawMap(); rebase();
 }
 wide.onchange = render;
@@ -504,15 +504,15 @@ const localNote = () => LOCAL && h('p', { class: 'err' }, '지금은 인터넷�
 function shareSheet() {
   const t = curTrip(); if (!syncOn()) return copySheet();
   const copy = h('button', { class: 'opt', onclick: copySheet }, '지금 일정만 사본으로 보내기');
-  if (!t.room) return openSheet(h('h2', {}, '일행과 함께 일정짜기'), h('p', {}, '링크로 들어온 일행과 일정, 체크리스트, 가계부, 일행톡을 실시간으로 함께 써요. 누가 고치면 모두의 화면에 바로 반영됩니다.'), h('p', {}, '내용은 암호화해서 공유 서버에 올라가요. 링크를 가진 사람은 누구나 보고 고칠 수 있으니 일행에게만 보내 주세요.'),
-    h('button', { class: 'cta', onclick: () => withMe(() => { curTrip().room = newSecret(); save(); shareSheet(); }) }, '실시간 공유 시작'), copy);
+  if (!t.room) return openSheet(h('h2', {}, '일행과 함께 일정짜기'), h('p', {}, '링크로 들어온 일행과 일정, 체크리스트, 가계부를 실시간으로 함께 써요. 누가 고치면 모두의 화면에 바로 반영됩니다.'), h('p', {}, '내용은 암호화해서 공유 서버에 올라가요. 링크를 가진 사람은 누구나 보고 고칠 수 있으니 일행에게만 보내 주세요.'),
+    h('button', { class: 'cta', onclick: () => { curTrip().room = newSecret(); save(); shareSheet(); } }, '실시간 공유 시작'), copy);
   const url = location.origin + location.pathname + '#r=' + t.room, box = h('textarea', { id: 'shareUrl', rows: 2, readonly: true, 'aria-label': '초대 링크' }); box.value = url;
   openSheet(h('h2', {}, '일행 초대'), h('p', {}, '이 링크를 일행에게 보내면 함께 일정을 짤 수 있어요. 아이폰 홈 화면 앱에서는 첫 화면의 [일행에게 받은 일정 열기]에 붙여넣으면 돼요.'), localNote(), box,
     h('div', { class: navigator.share ? 'g2' : '', style: 'margin-top:14px' }, h('button', { class: 'cta' + (navigator.share ? ' gray' : ''), onclick: () => copyText(url, box) }, '링크 복사'), navigator.share && h('button', { class: 'cta', onclick: () => navigator.share({ title: t.name, url }).then(() => sheet.close(), () => {}) }, '보내기')),
     copy, h('button', { class: 'opt red', onclick: () => { if (!confirm('이 기기에서 실시간 공유를 끌까요? 지금까지의 일정은 남고, 이후 바뀐 내용은 주고받지 않습니다.')) return; delete curTrip().room; disconnect(t.id); sheet.close(); save(); } }, '이 기기에서 실시간 공유 끄기'));
 }
 async function copyText(url, box) { try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요'); sheet.close(); } catch { box.select(); toast('자동 복사가 막혔어요. 선택된 링크를 직접 복사해 주세요.'); } }
-const snapshot = t => { const { room, ...x } = t; return { ...x, items: t.items.filter(i => i.cat !== 'talk') }; }; // 사본에는 초대 열쇠와 대화를 넣지 않는다.
+const snapshot = t => { const { room, ...x } = t; return { ...x, items: t.items.filter(i => i.cat !== 'talk') }; }; // 사본에는 초대 열쇠와 옛 대화 기록을 넣지 않는다.
 async function copySheet() {
   const t = curTrip(); let url; try { url = location.origin + location.pathname + '#t=' + await encode(snapshot(t)); } catch { return toast('이 브라우저에서는 링크를 만들 수 없습니다. 업데이트해 주세요.'); }
   const box = h('textarea', { id: 'shareUrl', rows: 3, readonly: true, 'aria-label': '공유 링크' }); box.value = url;

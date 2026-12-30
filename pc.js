@@ -1,14 +1,14 @@
 'use strict';
 /* PC 화면(폭 900px 이상). 휴대폰 화면과 따로 그린다. */
-const TABS = [['trip', '일정'], ['check', '체크리스트'], ['cost', '가계부'], ['talk', '일행톡']];
+const TABS = [['trip', '일정'], ['prep', '체크리스트·가계부']];
 const total = t => ex(t, 'cost').reduce((a, i) => a + i.amt * i.rate, 0);
 function drawTop(t) {
   const top = $('#top'); top.hidden = !wide.matches; if (top.hidden) return;
-  const cur = ['edit', 'add', 'map'].includes(route[0]) ? 'trip' : route[0], n = t ? unread(t) : 0;
+  const cur = ['edit', 'add', 'map'].includes(route[0]) ? 'trip' : route[0];
   top.replaceChildren(homeBtn(),
     ...(t ? [h('select', { class: 'tpick', 'aria-label': '다른 여행으로 이동', onchange: e => go('trip/' + e.target.value) }, [...state.trips].sort((a, b) => a.start < b.start ? 1 : -1).map(x => h('option', { value: x.id, selected: x.id === t.id }, x.name))),
       h('span', { class: 'when' }, period(t.start, t.days)),
-      h('nav', {}, TABS.map(([r, name]) => h('button', { 'aria-current': r === cur ? 'page' : 'false', onclick: () => go(r + '/' + t.id) }, name, r === 'talk' && n > 0 && h('span', { class: 'badge', 'aria-label': `새 메시지 ${n}개` }, String(n))))),
+      h('nav', {}, TABS.map(([r, name]) => h('button', { 'aria-current': r === cur ? 'page' : 'false', onclick: () => go(r + '/' + t.id) }, name))),
       h('span', { class: 'gap' }), h('button', { class: 'btn', onclick: () => tripSheet(curTrip()) }, '여행 편집'), h('button', { class: 'btn main', onclick: shareSheet }, '일행과 공유')]
       : [h('span', { class: 'gap' }), h('button', { class: 'btn', onclick: importSheet }, '받은 일정 열기'), h('button', { class: 'btn', onclick: () => back('example') }, '예시 여행 보기'), h('button', { class: 'btn main', onclick: () => { draft = { cities: [] }; go('city'); } }, '새 여행')]));
 }
@@ -42,7 +42,7 @@ function boardScreen(t) {
     h('button', { class: 'btn', onclick: () => flightSheet(day) }, '+ 항공편'), h('button', { class: 'btn', onclick: () => openFind('stay') }, '+ 숙소'), h('button', { class: 'btn main', onclick: () => openFind() }, '장소 찾기')), board], null];
 }
 
-/* 오른쪽 칸: 작은 지도, 고른 장소, 체크리스트, 가계부, 일행톡 */
+/* 오른쪽 칸: 작은 지도, 고른 장소, 체크리스트, 가계부 */
 function sideDays(t) {
   const side = $('#side'); if (!wide.matches || !t || route[0] !== 'trip') { side.replaceChildren(); return; }
   document.querySelectorAll('.board .day').forEach(e => e.classList.toggle('on', +e.dataset.day === day));
@@ -50,17 +50,16 @@ function sideDays(t) {
   const typed = $('#wCheck'), keep = typed && [typed.value, document.activeElement === typed], x = dt(t.start, day), i = live(t).find(v => v.id === focusId && isPlace(v));
   document.querySelector('.selbar')?.remove(); const sb = selBar(t); if (sb) $('#panel').append(sb);
   const fi = $('#findIn'), fk = fi && document.activeElement === fi && [fi.selectionStart, fi.selectionEnd];
-  const c = ex(t, 'check').sort((a, b) => a.done - b.done || a.order - b.order), s = settle(t), by = {}; ex(t, 'cost').forEach(v => by[v.type] = (by[v.type] || 0) + v.amt * v.rate);
-  const talk = ex(t, 'talk').sort((a, b) => a.at - b.at).slice(-4), head = (n, sub, r, go2 = '전체 보기') => h('h3', {}, n, h('span', {}, sub), h('button', { onclick: () => go(r + '/' + t.id) }, go2));
+  const c = ex(t, 'check').sort((a, b) => a.done - b.done || a.order - b.order), by = {}; ex(t, 'cost').forEach(v => by[v.type] = (by[v.type] || 0) + v.amt * v.rate);
+  const head = (n, sub, r, go2 = '전체 보기') => h('h3', {}, n, h('span', {}, sub), h('button', { onclick: () => go(r + '/' + t.id) }, go2));
   const input = h('input', { id: 'wCheck', placeholder: '준비물 추가 후 Enter', 'aria-label': '준비물 추가', maxlength: 100, onkeydown: e => { const v = input.value.trim(); if (e.key !== 'Enter' || e.isComposing || !v) return; input.value = ''; const T = curTrip(); putItem(T, null, { cat: 'check', name: v, done: false, order: Math.max(0, ...ex(T, 'check').map(k => k.order)) + 1 }); save(); $('#wCheck')?.focus(); } });
   const big = document.body.classList.contains('bigmap');
   side.replaceChildren(...[h('div', { class: 'mapcap' }, h('b', {}, `day ${day + 1} · ${md(x)}/${wd(x)}`), h('button', { onclick: () => { document.body.classList.toggle('bigmap'); fitKey = ''; map?.resize(); sideDays(curTrip()); drawMap(); } }, big ? '지도 작게' : '지도 크게')), h('div', { class: 'ptabs' }, [['info', '여행 정보'], ['find', '장소 찾기']].map(([k, n]) => h('button', { 'aria-pressed': String(pane === k), onclick: () => { pane = k; sideDays(curTrip()); drawPins(); if (k === 'find') $('#findIn').focus(); } }, n))),
     i && h('section', { class: 'pick' }, h('button', { class: 'del', 'aria-label': '닫기', onclick: () => { focusId = null; selIds.clear(); fitKey = ''; sideDays(curTrip()); drawMap(); } }, '×'), h('b', {}, i.name), h('p', {}, [`day ${i.day + 1}`, i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('div', { class: 'memo' }, links(i.memo)),
       h('div', { class: 'acts' }, hasLoc(i) && wayBtn(t, i, 'btn main', '길찾기'), h('button', { class: 'btn', onclick: () => { const v = curTrip().items.find(y => y.id === i.id); if (v && !v.del) itemSheet(v); } }, '이름·시간·메모 수정')), !hasLoc(i) && locPane(i)),
     ...(pane === 'find' ? [findPane()] : [
-    h('section', {}, head('체크리스트', c.length ? `${c.filter(v => v.done).length}/${c.length}` : '', 'check'), c.slice(0, 6).map(v => h('label', { class: 'wck' + (v.done ? ' done' : '') }, h('input', { type: 'checkbox', checked: v.done, onchange: e => { putItem(curTrip(), v, { done: e.target.checked }); save(); } }), h('span', {}, v.name))), c.length > 6 && h('p', { class: 'more' }, `외 ${c.length - 6}개`), input),
-    h('section', {}, head('가계부', won(total(t)), 'cost', '내역·추가'), Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('p', { class: 'ln' }, h('span', {}, COST[k]), h('b', {}, won(v)))), s.out.map(o => h('p', { class: 'ln pay2' }, h('span', {}, `${o.from} → ${o.to}`), h('b', {}, won(o.v)))), !total(t) && h('p', { class: 'more' }, '아직 지출이 없어요')),
-    h('section', {}, head('일행톡', unread(t) ? `새 메시지 ${unread(t)}` : '', 'talk', '대화하기'), talk.map(v => h('p', { class: 'say1' }, h('b', {}, v.name), ' ', links(v.memo))), !talk.length && h('p', { class: 'more' }, '아직 대화가 없어요'))])].filter(Boolean));
+    h('section', {}, head('체크리스트', c.length ? `${c.filter(v => v.done).length}/${c.length}` : '', 'prep'), c.slice(0, 6).map(v => h('label', { class: 'wck' + (v.done ? ' done' : '') }, h('input', { type: 'checkbox', checked: v.done, onchange: e => { putItem(curTrip(), v, { done: e.target.checked }); save(); } }), h('span', {}, v.name))), c.length > 6 && h('p', { class: 'more' }, `외 ${c.length - 6}개`), input),
+    h('section', {}, head('가계부', won(total(t)), 'prep', '내역·추가'), Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('p', { class: 'ln' }, h('span', {}, COST[k]), h('b', {}, won(v)))), !total(t) && h('p', { class: 'more' }, '아직 지출이 없어요'))])].filter(Boolean));
   if (keep && $('#wCheck')) { const n = $('#wCheck'); n.value = keep[0]; if (keep[1]) n.focus(); }
   if (fk && $('#findIn')) { $('#findIn').focus(); $('#findIn').setSelectionRange(...fk); }
 }
@@ -85,5 +84,3 @@ function newScreen(kids) {
   setTimeout(drawPick); return [[e], null];
 }
 function drawPick() { $('#newPick')?.replaceChildren(...(draft?.cities.length ? draft.cities.map(c => h('span', { class: 'tag' }, c.name)) : [h('span', { class: 'more' }, '왼쪽에서 도시를 고르고, 아래에서 날짜를 고르세요.')])); }
-/* 가계부 표 */
-const costTable = (t, list, nameOf) => h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['날짜', '분류', '내용', '낸 사람', '함께 쓴 사람', '금액'].map(x => h('th', {}, x)))), h('tbody', {}, costQuick(t), [...list].sort((a, b) => a.day - b.day || (a.id < b.id ? -1 : 1)).map(i => h('tr', { onclick: () => costSheet(i) }, h('td', {}, i.day < 0 ? '여행 준비' : `day ${i.day + 1} · ${md(dt(t.start, i.day))}`), h('td', {}, COST[i.type]), h('td', {}, h('button', {}, i.name)), h('td', {}, nameOf(i.payer)), h('td', {}, i.who.length > 1 && i.who.length === ex(t, 'member').length ? '모두' : i.who.map(nameOf).join(', ')), h('td', { class: 'num' }, h('b', {}, won(i.amt * i.rate)), i.cur !== 'KRW' && h('small', {}, `${i.amt.toLocaleString('ko-KR')} ${i.cur}`))))));

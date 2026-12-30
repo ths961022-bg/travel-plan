@@ -45,22 +45,22 @@ async function apply(c, path, data) {
     try { got.push([k, r.u, await unseal(c.key, k, r.d)]); } catch { /* 열쇠가 맞지 않는 기록은 버린다 */ }
   }
   const t = state.trips.find(x => x.id === c.tid); if (!t) return;
-  let changed = false; const talk = [];
+  let changed = false;
   for (const [k, u, o] of got) {
     c.synced[k] = u;
     try {
       const r = clean({ ...metaOf(t), u: 0, ...(k === 'trip' ? o : {}), id: t.id, items: k === 'trip' ? [] : [o] });
       if (k === 'trip') { if (wins(r, { ...metaOf(t), items: [] })) { mergeInto(t, r, true); changed = true; } }
-      else if (r.items[0]?.id === k) { const mine = t.items.find(i => i.id === k); if (!mine || wins(r.items[0], mine)) { mergeInto(t, r, true); changed = true; if (r.items[0].cat === 'talk' && !mine) talk.push(r.items[0]); } }
+      else if (r.items[0]?.id === k && r.items[0].cat !== 'talk') { const mine = t.items.find(i => i.id === k); if (!mine || wins(r.items[0], mine)) { mergeInto(t, r, true); changed = true; } }
     } catch { /* 형식이 틀린 기록은 버린다 */ }
   }
   c.ready = true; c.fails = 0; setState(c, 'on');
-  if (changed) { persist(); remoteRender(t, talk); } else push(c);
+  if (changed) { persist(); remoteRender(t); } else push(c);
 }
 async function push(c) {
   if (!c.ready || c.busy) { c.again = c.busy; return; }
   const t = state.trips.find(x => x.id === c.tid); if (!t) return;
-  const list = [...(t.u > (c.synced.trip || 0) ? [['trip', metaOf(t)]] : []), ...t.items.filter(i => i.u > (c.synced[i.id] || 0)).map(i => [i.id, { ...i }])].slice(0, 200);
+  const list = [...(t.u > (c.synced.trip || 0) ? [['trip', metaOf(t)]] : []), ...t.items.filter(i => i.cat !== 'talk' && i.u > (c.synced[i.id] || 0)).map(i => [i.id, { ...i }])].slice(0, 200);
   if (!list.length) return;
   c.busy = true; let retry = 0;
   try {

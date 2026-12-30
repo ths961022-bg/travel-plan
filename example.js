@@ -23,15 +23,15 @@ function exampleTrip(start) {
 4|shop|난바 파크스|12:00|34.66168|135.50208|점심과 마지막 쇼핑
 4|move|간사이국제공항|15:30|34.43593|135.24341|출발 시각에 맞춰 여유 있게 도착`.split('\n');
   const u = Date.now();
-  const base = { u, day: 0, order: 0, time: '', memo: '' }, two = ['examplem1', 'examplem2'];
+  const base = { u, day: 0, order: 0, time: '', memo: '' };
   const more = [
     { cat: 'flight', name: '예시항공 EX101', from: '인천', to: '간사이', time: '09:00', end: '10:50', order: -1, memo: '예약번호를 여기에 적어 두세요' },
     { cat: 'flight', name: '예시항공 EX102', from: '간사이', to: '인천', time: '18:00', end: '19:55', day: 4, order: 99 },
     ...['여권', '항공권', '숙소 예약 확인서', '유심·이심', '어댑터', '교통카드'].map((name, k) => ({ cat: 'check', name, done: k < 2, order: k })),
-    { cat: 'cost', name: '숙소 4박 (예시 금액)', amt: 480000, cur: 'KRW', rate: 1, type: 'stay', day: -1, payer: two[0], who: two },
-    { cat: 'cost', name: '구로몬 시장 점심 (예시 금액)', amt: 6000, cur: 'JPY', rate: 9.5, type: 'food', payer: two[1], who: two },
-    { cat: 'cost', name: '전망대 입장권 (예시 금액)', amt: 4000, cur: 'JPY', rate: 9.5, type: 'see', day: 1, payer: two[1], who: two }
-  ].map((o, k) => ({ ...base, id: 'examplex' + k, ...o })).concat([{ ...base, id: two[0], cat: 'member', name: '예시 지우' }, { ...base, id: two[1], cat: 'member', name: '예시 하늘' }]);
+    { cat: 'cost', name: '숙소 4박 (예시 금액)', amt: 480000, cur: 'KRW', rate: 1, type: 'stay', day: -1 },
+    { cat: 'cost', name: '구로몬 시장 점심 (예시 금액)', amt: 6000, cur: 'JPY', rate: 9.5, type: 'food' },
+    { cat: 'cost', name: '전망대 입장권 (예시 금액)', amt: 4000, cur: 'JPY', rate: 9.5, type: 'see', day: 1 }
+  ].map((o, k) => ({ ...base, id: 'examplex' + k, ...o }));
   return { id: 'example5days', name: '오사카, 교토 여행(예시)', start, days: 5, u, cities: [{ name: '오사카', lat: 34.69, lng: 135.5 }, { name: '교토', lat: 35.01, lng: 135.77 }],
     items: rows.map((r, k) => { const [day, cat, name, time, lat, lng, memo] = r.split('|'); return { id: 'example' + k, u, cat, day: +day, order: k, name, time, memo, ...(lat ? { lat: +lat, lng: +lng } : {}) }; }).concat(more) };
 }

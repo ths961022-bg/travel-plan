@@ -1,5 +1,6 @@
 'use strict';
-/* 항공편·체크리스트·가계부·일행톡 */
+/* 항공편·체크리스트·가계부 */
+// talk은 없앤 일행톡, member는 없앤 정산의 옛 기록이다. 화면에 내지 않지만 지우지 않고, 장소로 잘못 읽지 않게 남겨 둔다.
 const EXTRA = new Set(['check', 'cost', 'talk', 'member']);
 const CURS = { KRW: '원', JPY: '엔', USD: '미국 달러', EUR: '유로', CNY: '위안', TWD: '대만 달러', HKD: '홍콩 달러', MOP: '마카오 파타카', THB: '밧', VND: '동', SGD: '싱가포르 달러', MYR: '링깃', PHP: '페소', IDR: '루피아', GBP: '파운드', CHF: '스위스 프랑', CZK: '코루나', HUF: '포린트', TRY: '리라', AUD: '호주 달러', NZD: '뉴질랜드 달러', CAD: '캐나다 달러' };
 const COST = { food: '식비', move: '교통', stay: '숙소', shop: '쇼핑', see: '관광', air: '항공', etc: '기타' };
@@ -7,23 +8,12 @@ const BASIC = ['여권', '항공권·탑승권', '숙소 예약 확인서', '여
 const won = n => Math.round(n).toLocaleString('ko-KR') + '원';
 const ex = (t, cat) => t.items.filter(i => !i.del && i.cat === cat);
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
-let me = read('travel-me', null);
 function putItem(t, i, v) { const x = i && t.items.find(y => y.id === i.id); if (x) { Object.assign(x, v, { u: tick(x) }); delete x.del; return x; } const n = { id: uid(), day: 0, order: 0, name: '', time: '', memo: '', ...v, u: Date.now() }; t.items.push(n); return n; }
 function dropItem(t, id) { const k = t.items.findIndex(x => x.id === id); if (k >= 0) t.items[k] = { id, del: 1, u: tick(t.items[k]) }; }
-// 이름은 일행톡과 가계부에 쓰인다.
-function withMe(next) {
-  const join = () => { const t = curTrip(), id = 'm' + me.id, m = t.items.find(i => i.id === id); if (!m || m.del || m.name !== me.name) { if (m) { t.items[t.items.indexOf(m)] = { id, cat: 'member', name: me.name, day: 0, order: 0, time: '', memo: '', u: tick(m) }; } else t.items.push({ id, cat: 'member', name: me.name, day: 0, order: 0, time: '', memo: '', u: Date.now() }); persist(); } next(); };
-  if (me) return join();
-  const n = h('input', { maxlength: 20, id: 'myName', placeholder: '예: 민지' });
-  openSheet(h('h2', {}, '내 이름'), h('p', {}, '일행톡과 가계부에서 일행에게 보이는 이름이에요.'), h('label', {}, '이름', n), h('button', { class: 'cta', onclick: () => { const v = n.value.trim(); if (!v) return toast('이름을 입력하세요'); me = { id: uid(), name: v }; localStorage.setItem('travel-me', JSON.stringify(me)); sheet.close(); join(); } }, '확인'));
-}
-const unread = t => { const r = read('travel-read', {})[t.id] || 0; return ex(t, 'talk').filter(i => i.at > r && i.by !== me?.id).length; };
 function extraPills(t) {
-  const c = ex(t, 'check'), n = unread(t), sum = ex(t, 'cost').reduce((a, i) => a + i.amt * i.rate, 0);
+  const c = ex(t, 'check'), sum = ex(t, 'cost').reduce((a, i) => a + i.amt * i.rate, 0);
   return [h('button', { class: 'pill', onclick: () => flightSheet(day) }, '+ 항공편'), h('button', { class: 'pill', onclick: () => go(`add/${t.id}/${day}/stay`) }, '+ 숙소'),
-    h('button', { class: 'pill mob', onclick: () => go('check/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '')),
-    h('button', { class: 'pill mob', onclick: () => go('cost/' + t.id) }, '가계부' + (sum ? ' ' + won(sum) : '')),
-    h('button', { class: 'pill mob', onclick: () => go('talk/' + t.id) }, '일행톡', n > 0 && h('span', { class: 'badge', 'aria-label': `새 메시지 ${n}개` }, String(n)))];
+    h('button', { class: 'pill mob', onclick: () => go('prep/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '') + ' · 가계부' + (sum ? ' ' + won(sum) : ''))];
 }
 /* 항공편 */
 /* 가계부 */
@@ -33,82 +23,89 @@ async function rateOf(cur) {
   if (!r || r.d !== today()) try { const j = await (await fetch('https://open.er-api.com/v6/latest/KRW', { signal: AbortSignal.timeout(10000) })).json(); if (j.result === 'success') { r = { d: today(), r: Object.fromEntries(Object.keys(CURS).map(c => [c, j.rates[c]])) }; localStorage.setItem('travel-rates', JSON.stringify(r)); } } catch { /* 저장된 환율을 쓴다 */ }
   return r?.r[cur] ? +(1 / r.r[cur]).toPrecision(5) : null;
 }
-function settle(t) {
-  const ms = ex(t, 'member'), ids = new Set(ms.map(m => m.id)), paid = {}, owe = {}; let skip = 0;
-  for (const c of ex(t, 'cost')) { const who = c.who.filter(x => ids.has(x)), v = c.amt * c.rate; if (!ids.has(c.payer) || !who.length) { skip++; continue; } paid[c.payer] = (paid[c.payer] || 0) + v; for (const w of who) owe[w] = (owe[w] || 0) + v / who.length; }
-  const bal = ms.map(m => ({ m, v: (paid[m.id] || 0) - (owe[m.id] || 0) })), get = bal.filter(b => b.v > .5).sort((a, b) => b.v - a.v).map(b => ({ ...b })), give = bal.filter(b => b.v < -.5).sort((a, b) => a.v - b.v).map(b => ({ ...b })), out = [];
-  while (get.length && give.length) { const v = Math.min(get[0].v, -give[0].v); if (Math.round(v)) out.push({ from: give[0].m.name, to: get[0].m.name, v }); get[0].v -= v; give[0].v += v; if (get[0].v < .5) get.shift(); if (give[0].v > -.5) give.shift(); }
-  return { ms, paid, owe, out, skip };
-}
 function costSheet(i) {
-  const t = curTrip(), ms = ex(t, 'member'), last = ex(t, 'cost').sort((a, b) => b.u - a.u)[0]; let type = i?.type || 'food', who = new Set(i ? i.who : ms.map(m => m.id)), touched = !!i;
+  const t = curTrip(), last = ex(t, 'cost').sort((a, b) => b.u - a.u)[0]; let type = i?.type || 'food', touched = !!i;
   const name = h('input', { value: i?.name || '', maxlength: 60, placeholder: '예: 점심 라멘' }), amt = h('input', { value: i?.amt ?? '', type: 'number', inputmode: 'decimal', min: 0, step: 'any' }), cur = h('select', {}, Object.entries(CURS).map(([k, v]) => h('option', { value: k, selected: k === (i?.cur || last?.cur || 'KRW') }, `${k} ${v}`)));
   const rate = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', value: i?.rate ?? '', oninput: () => { touched = true; sum(); } }), rl = h('label', {}, h('span', {}), rate), total = h('p', {});
   const sum = () => { rl.hidden = cur.value === 'KRW'; rl.firstChild.textContent = `환율 (1 ${cur.value} = 몇 원)`; const v = amt.value * (cur.value === 'KRW' ? 1 : rate.value); total.textContent = cur.value !== 'KRW' && v ? `약 ${won(v)}` : ''; };
   const fill = async () => { sum(); if (touched) return; const c = cur.value, r = await rateOf(c); if (c === cur.value && !touched) { rate.value = r ?? ''; sum(); if (!r) toast('환율을 가져오지 못했어요. 직접 입력해 주세요.'); } };
   cur.onchange = () => { touched = false; rate.value = ''; fill(); }; amt.oninput = sum;
-  const days = h('select', {}, [-1, ...Array(dayCount(t)).keys()].map(d => h('option', { value: d, selected: d === (i?.day ?? day) }, d < 0 ? '여행 준비' : `day ${d + 1} · ${md(dt(t.start, d))}`)));
-  const payer = h('select', {}, ms.map(m => h('option', { value: m.id, selected: m.id === (i?.payer || 'm' + me?.id) }, m.name)));
-  const types = h('div', { class: 'cats' }), whos = h('div', { class: 'cats' });
-  const draw = () => { types.replaceChildren(...Object.entries(COST).map(([k, v]) => h('button', { type: 'button', style: '--c:var(--blue)', 'aria-pressed': String(k === type), onclick: () => { type = k; draw(); } }, v))); whos.replaceChildren(...ms.map(m => h('button', { type: 'button', style: '--c:var(--blue)', 'aria-pressed': String(who.has(m.id)), onclick: () => { who.has(m.id) ? who.delete(m.id) : who.add(m.id); draw(); } }, m.name))); };
+  const date = h('input', { type: 'date', value: i ? costDate(t, i) : today() }), detail = h('input', { value: i?.detail || '', maxlength: 100, placeholder: '예: 결제한 곳, 산 것' }), memo = h('textarea', { rows: 2, maxlength: 1000, placeholder: '남겨 둘 내용' }); memo.value = i?.memo || '';
+  const types = h('div', { class: 'cats' });
+  const draw = () => { types.replaceChildren(...Object.entries(COST).map(([k, v]) => h('button', { type: 'button', style: '--c:var(--blue)', 'aria-pressed': String(k === type), onclick: () => { type = k; draw(); } }, v))); };
   draw(); fill();
-  openSheet(h('h2', {}, i ? '지출 수정' : '지출 추가'), h('label', {}, '내용', name), h('div', { class: 'g2' }, h('label', {}, '금액', amt), h('label', {}, '통화', cur)), rl, total, types, h('div', { class: 'g2' }, h('label', {}, '날짜', days), h('label', {}, '낸 사람', payer)), h('label', { style: 'margin-bottom:6px' }, '함께 쓴 사람'), whos,
+  openSheet(h('h2', {}, i ? '지출 수정' : '지출 추가'), h('label', {}, '지출 장소', name), h('div', { class: 'g2' }, h('label', {}, '금액', amt), h('label', {}, '통화', cur)), rl, total, types, h('div', { class: 'g2' }, h('label', {}, '지출 날짜', date), h('label', {}, '상세', detail)), h('label', {}, '메모', memo),
     h('div', { class: i ? 'g2' : '' }, i && h('button', { class: 'cta gray', onclick: () => remove(i, i.name) }, '삭제'), h('button', { class: 'cta', onclick: () => {
-      const v = { cat: 'cost', name: name.value.trim() || COST[type], amt: +amt.value, cur: cur.value, rate: cur.value === 'KRW' ? 1 : +rate.value, type, day: +days.value, payer: payer.value, who: [...who] };
-      if (!(v.amt > 0)) return toast('금액을 입력하세요'); if (!(v.rate > 0)) return toast('환율을 입력하세요'); if (!who.size) return toast('함께 쓴 사람을 고르세요');
+      const v = { cat: 'cost', name: name.value.trim() || COST[type], amt: +amt.value, cur: cur.value, rate: cur.value === 'KRW' ? 1 : +rate.value, type, day: dayOf(t, date.value), date: date.value, detail: detail.value.trim(), memo: memo.value.trim() };
+      if (!(v.amt > 0)) return toast('금액을 입력하세요'); if (!(v.rate > 0)) return toast('환율을 입력하세요');
       putItem(curTrip(), i, v); sheet.close(); save(); } }, '저장')));
 }
-function memberSheet() {
-  const n = h('input', { maxlength: 20, placeholder: '일행 이름', 'aria-label': '일행 이름' });
-  const addM = () => { const v = n.value.trim(), t = curTrip(); if (!v) return; if (ex(t, 'member').some(m => m.name === v)) return toast('이미 있는 이름이에요'); putItem(t, null, { cat: 'member', name: v }); persist(); swapLive(); memberSheet(); };
-  openSheet(h('h2', {}, '일행'), h('p', {}, '앱을 쓰지 않는 일행도 넣어 함께 정산할 수 있어요.'), ex(curTrip(), 'member').map(m => h('div', { class: 'row' }, h('span', { class: 't' }, h('b', {}, m.name + (m.id === 'm' + me?.id ? ' (나)' : ''))), h('button', { class: 'pill sm', 'aria-label': `${m.name} 빼기`, onclick: () => { const t = curTrip(); if (ex(t, 'cost').some(c => c.payer === m.id || c.who.includes(m.id))) return toast('지출 내역에 들어 있어 뺄 수 없어요'); dropItem(t, m.id); persist(); swapLive(); memberSheet(); } }, '빼기'))),
-    n, h('button', { class: 'cta', style: 'margin-top:12px', onclick: addM }, '일행 추가'));
-}
 const EXTRA_SCREENS = {
-  check(t) {
-    const list = ex(t, 'check').sort((a, b) => a.done - b.done || a.order - b.order), done = list.filter(i => i.done).length;
+  prep(t) { // 체크리스트와 가계부를 한 페이지에 보여 준다. .live 안쪽만 다시 그려 쓰던 글을 지킨다.
     const input = h('input', { id: 'checkIn', maxlength: 100, placeholder: '준비물, 할 일 추가', 'aria-label': '체크리스트 항목', enterkeyhint: 'done' });
-    const put = names => { const T = curTrip(); let o = Math.max(0, ...ex(T, 'check').map(i => i.order)); names.forEach(n => putItem(T, null, { cat: 'check', name: n, done: false, order: ++o })); persist(); swapLive(); };
-    const submit = () => { const v = input.value.trim(); if (v) { put([v]); input.value = ''; } input.focus(); };
+    const submit = () => { const v = input.value.trim(); if (v) { putChecks([v]); input.value = ''; } input.focus(); };
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) submit(); };
-    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '체크리스트'))), h('div', { class: 'scroll' }, h('div', { class: 'list', id: 'live' }, h('p', { class: 'cnt' }, list.length ? `${list.length}개 중 ${done}개 완료` : '챙길 것과 할 일을 적어 두세요.'),
-      !list.length && h('button', { class: 'pill blue', onclick: () => put(BASIC) }, '기본 준비물 넣기'),
-      list.map(i => h('div', { class: 'ck' + (i.done ? ' done' : '') }, h('label', {}, h('input', { type: 'checkbox', checked: i.done, onchange: e => { putItem(curTrip(), i, { done: e.target.checked }); persist(); swapLive(); } }), h('span', {}, i.name)), h('button', { class: 'ico', 'aria-label': `${i.name} 삭제`, onclick: () => { const T = curTrip(), old = T.items.find(x => x.id === i.id); dropItem(T, i.id); persist(); swapLive(); if (old && !old.del) undoable(T, [old], `'${i.name.slice(0, 20)}' 삭제했어요`); } }, '×'))))),
-      h('div', { class: 'foot say' }, input, h('button', { class: 'cta', onclick: submit }, '추가'))]];
-  },
-  cost(t) {
-    const list = ex(t, 'cost'), sum = list.reduce((a, i) => a + i.amt * i.rate, 0), s = settle(t), by = {}; list.forEach(i => by[i.type] = (by[i.type] || 0) + i.amt * i.rate);
-    const nameOf = id => s.ms.find(m => m.id === id)?.name || '알 수 없음';
-    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '가계부')), h('button', { class: 'pill sm', onclick: () => withMe(memberSheet) }, '일행')), h('div', { class: 'scroll' }, h('div', { class: 'list', id: 'live' },
-      h('div', { class: 'side' }, h('p', { class: 'cnt' }, '총 지출'), h('div', { class: 'sum' }, won(sum)), h('p', { class: 'cnt' }, Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${COST[k]} ${won(v)}`).join(' · ')),
-      s.ms.length > 1 && list.length > 0 && [h('h3', {}, '정산'), s.out.length ? s.out.map(o => h('div', { class: 'pay' }, h('span', {}, `${o.from} → ${o.to}`), h('b', {}, won(o.v)))) : h('p', { class: 'cnt' }, '주고받을 돈이 없어요.'), s.ms.map(m => h('p', { class: 'cnt' }, `${m.name}: 낸 돈 ${won(s.paid[m.id] || 0)}, 쓴 돈 ${won(s.owe[m.id] || 0)}`)), s.skip > 0 && h('p', { class: 'cnt' }, `낸 사람이나 함께 쓴 사람이 없는 지출 ${s.skip}건은 정산에서 뺐어요.`)]), h('div', { class: 'main' },
-      wide.matches ? costTable(t, list, nameOf) : [-1, ...Array(Math.max(dayCount(t), ...list.map(i => i.day + 1))).keys()].map(d => { const l = list.filter(i => i.day === d).sort((a, b) => a.id < b.id ? -1 : 1); return l.length ? [h('h3', {}, d < 0 ? '여행 준비' : `day ${d + 1} ${md(dt(t.start, d))}`), l.map(i => h('button', { class: 'row wide', onclick: () => costSheet(i) }, h('span', { class: 't' }, h('b', {}, i.name), h('small', {}, `${COST[i.type]} · ${nameOf(i.payer)} 결제 · ${i.who.length}명`)), h('span', { class: 'amt' }, h('b', {}, won(i.amt * i.rate)), i.cur !== 'KRW' && h('small', {}, `${i.amt.toLocaleString('ko-KR')} ${i.cur}`))))] : null; }),
-      !list.length && h('div', { class: 'none' }, '지출을 넣으면 합계와 일행별 정산이 나와요.'), h('p', { class: 'src' }, h('a', { href: 'https://www.exchangerate-api.com', target: '_blank', rel: 'noopener' }, 'Rates By Exchange Rate API'))))),
-      h('div', { class: 'foot' }, h('button', { class: 'cta', onclick: () => withMe(() => costSheet()) }, '지출 추가'))]];
-  },
-  talk(t) {
-    const list = ex(t, 'talk').sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)), r = read('travel-read', {}); let prev = '';
-    if (list.length) { r[t.id] = list.at(-1).at; localStorage.setItem('travel-read', JSON.stringify(r)); }
-    const input = h('input', { id: 'talkIn', maxlength: 1000, placeholder: '메시지 보내기', 'aria-label': '메시지', enterkeyhint: 'send', autocomplete: 'off' });
-    const send = () => { const v = input.value.trim(); if (!v) return input.focus(); withMe(() => { const T = curTrip(), now = Math.max(Date.now(), ...ex(T, 'talk').map(i => i.at + 1).filter(x => x < Date.now() + 6e4)); putItem(T, null, { cat: 'talk', name: me.name, memo: v, by: me.id, at: now }); const f = $('#talkIn'); f.value = ''; persist(); swapLive(); f.focus(); }); };
-    input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) send(); };
-    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '일행톡'), h('small', {}, t.name))), h('div', { class: 'scroll bottom' }, h('div', { class: 'talk', id: 'live' },
-      !t.room && h('p', { class: 'cnt' }, '실시간 공유를 시작하면 일행에게 바로 전달돼요. ', h('button', { class: 'lnk', onclick: shareSheet }, '공유하기')), t.room && !list.length && h('p', { class: 'cnt' }, '이 여행의 일행끼리만 볼 수 있어요.'),
-      list.map(i => { const d = new Date(i.at), day = `${d.getMonth() + 1}월 ${d.getDate()}일`, mine = i.by === me?.id, out = [day !== prev && h('div', { class: 'sep' }, day), h('div', { class: 'msg' + (mine ? ' mine' : '') }, !mine && h('small', {}, i.name), h('div', {}, h('span', { class: 'bub' }, links(i.memo)), h('time', {}, `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)))]; prev = day; return out; }))),
-      h('div', { class: 'foot say' }, input, h('button', { class: 'cta', onclick: send }, '보내기'))]];
+    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '체크리스트·가계부'))), h('div', { class: 'scroll' }, h('div', { class: 'prep' },
+      h('section', { 'aria-label': '체크리스트' }, h('div', { class: 'ph' }, h('h2', {}, '체크리스트')), h('div', { class: 'say' }, input, h('button', { class: 'cta', onclick: submit }, '추가')), checkLive(t)),
+      h('section', { 'aria-label': '가계부' }, h('div', { class: 'ph' }, h('h2', {}, svg('M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9.500v5m12-5v5'), '지출내역'), h('button', { class: 'pill sm blue', onclick: () => costSheet() }, '지출 추가')), costLive(t))))]];
   }
 };
-// 글을 쓰는 중에도 입력칸은 그대로 두고 목록만 바꾼다.
-function swapLive() {
-  drawTop(curTrip());
-  const cur = $('#live'); if (!cur || !EXTRA_SCREENS[route[0]]) return render();
-  const box = h('div', {}, EXTRA_SCREENS[route[0]](curTrip())[0]), s = $('.scroll'), end = s.scrollHeight - s.scrollTop - s.clientHeight < 80;
-  cur.replaceWith(box.querySelector('#live')); if (route[0] === 'talk' && end) s.scrollTop = s.scrollHeight;
+function putChecks(names) { const T = curTrip(); let o = Math.max(0, ...ex(T, 'check').map(i => i.order)); names.forEach(n => putItem(T, null, { cat: 'check', name: n, done: false, order: ++o })); persist(); swapLive(); }
+function checkLive(t) {
+  const list = ex(t, 'check').sort((a, b) => a.done - b.done || a.order - b.order), done = list.filter(i => i.done).length;
+  return h('div', { class: 'live' }, h('p', { class: 'cnt' }, list.length ? `${list.length}개 중 ${done}개 완료` : '챙길 것과 할 일을 적어 두세요.'),
+    !list.length && h('button', { class: 'pill blue', onclick: () => putChecks(BASIC) }, '기본 준비물 넣기'),
+    list.map(i => h('div', { class: 'ck' + (i.done ? ' done' : '') }, h('label', {}, h('input', { type: 'checkbox', checked: i.done, onchange: e => { putItem(curTrip(), i, { done: e.target.checked }); persist(); swapLive(); } }), h('span', {}, i.name)), h('button', { class: 'ico', 'aria-label': `${i.name} 삭제`, onclick: () => { const T = curTrip(), old = T.items.find(x => x.id === i.id); dropItem(T, i.id); persist(); swapLive(); if (old && !old.del) undoable(T, [old], `'${i.name.slice(0, 20)}' 삭제했어요`); } }, '×'))));
+}
+/* 지출내역: 입력(아직 완료하지 않은 것) · 전체지출 · 날짜별 · 분류별 */
+const costIcon = k => ({ food: CATS.eat[2], move: CATS.move[2], stay: CATS.stay[2], shop: CATS.shop[2], see: CATS.see[2], air: ICON.plane, etc: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' })[k];
+const COST_COLOR = { food: '--eat', stay: '--stay', air: '--blue' };
+const VIEWS = { input: ['입력', 'M3 6h18v12H3zM3 10h18M7 15h4'], all: ['전체지출', 'M3 5h18v14H3zM3 10h18M3 14.500h18M9 5v14'], date: ['날짜별', 'M4 6h16v14H4zM4 11h16M8 3v5m8-5v5'], type: ['분류별', 'M4 4h7v7H4zM17.500 4l3.500 7h-7zM7.500 21a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM14 14h7v7h-7z'] };
+const COLS = [['지출 장소', 'M3 18l4-12 4 12M4.500 14h5M20 18v-7m0 3.500a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'], ['지출 날짜', VIEWS.date[1]], ['금액', 'M9 4 7 20M17 4l-2 16M4 9h16M4 15h16'], ['상세', 'M4 6h16M4 12h16M4 18h10'], ['완료', 'M5 4h14v16H5zM8 12l3 3 5-6'], ['메모', 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3']];
+let costView = 'input', costSort = 'new', costFind = null;
+const costDate = (t, i) => i.date || (i.day >= 0 ? iso(dt(t.start, i.day)) : '');
+const dayOf = (t, d) => { const n = d ? Math.round((Date.parse(d) - Date.parse(t.start)) / 864e5) : -1; return n >= 0 && n < dayCount(t) ? n : -1; };
+const longDate = d => d ? `${+d.slice(0, 4)}년 ${+d.slice(5, 7)}월 ${+d.slice(8)}일` : '날짜 없음';
+const costBadge = i => h('span', { class: 'ci', style: `--c:var(${COST_COLOR[i.type] || '--see'})`, title: COST[i.type] }, svg(costIcon(i.type)));
+function costDone(i, on) { putItem(curTrip(), i, { done: on }); persist(); swapLive(); if (costView === 'input' && on) toast('완료했어요. [전체지출]에서 볼 수 있어요', ['되돌리기', () => { putItem(curTrip(), i, { done: false }); persist(); swapLive(); }]); }
+function costHide() { // 찾는 글자가 없는 줄을 가린다. 다시 그리지 않아 한글 입력이 끊기지 않는다.
+  const q = (costFind || '').trim().toLowerCase(); document.querySelectorAll('.live [data-find]').forEach(e => e.hidden = !!q && !e.dataset.find.includes(q));
+  document.querySelectorAll('.live [data-g]').forEach(e => e.hidden = !!q && ![...document.querySelectorAll(`.live [data-in="${e.dataset.g}"]`)].some(x => !x.hidden));
+}
+function costLive(t) {
+  const all = ex(t, 'cost'), sum = l => l.reduce((a, i) => a + i.amt * i.rate, 0), dir = { new: [1, -1], old: [1, 1], big: [2, -1] }[costSort], key = i => dir[0] === 1 ? costDate(t, i) : i.amt * i.rate;
+  const list = all.filter(i => costView !== 'input' || !i.done).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * dir[1] || (a.id < b.id ? -1 : 1));
+  const redraw = () => swapLive(), pick = k => { costView = k; redraw(); };
+  const groups = costView === 'date' ? [...new Set(list.map(i => costDate(t, i)))].sort((a, b) => (a < b ? -1 : 1) * (costSort === 'old' ? 1 : -1)).map(d => { const n = dayOf(t, d); return [longDate(d) + (n >= 0 ? ` · day ${n + 1}` : ''), list.filter(i => costDate(t, i) === d)]; })
+    : costView === 'type' ? Object.keys(COST).map(k => [COST[k], list.filter(i => i.type === k)]).filter(g => g[1].length).sort((a, b) => sum(b[1]) - sum(a[1])) : [['', list]];
+  const find = i => [i.name, i.detail, i.memo, COST[i.type], longDate(costDate(t, i))].join(' ').toLowerCase(), other = i => i.cur !== 'KRW' && h('small', {}, `${i.amt.toLocaleString('ko-KR')} ${i.cur}`);
+  const check = i => h('input', { type: 'checkbox', checked: i.done, 'aria-label': `${i.name} 완료`, onclick: e => e.stopPropagation(), onchange: e => costDone(i, e.target.checked) });
+  const row = (i, g) => wide.matches
+    ? h('tr', { 'data-find': find(i), 'data-in': g, onclick: () => costSheet(i) }, h('td', {}, h('button', { class: 'cn' }, costBadge(i), i.name)), h('td', {}, costDate(t, i) ? longDate(costDate(t, i)) : ''), h('td', { class: 'num' }, h('b', {}, won(i.amt * i.rate)), other(i)), h('td', {}, i.detail), h('td', { class: 'ok', onclick: e => e.stopPropagation() }, check(i)), h('td', { class: 'cm' }, links(i.memo, true)))
+    : h('div', { class: 'cr', 'data-find': find(i), 'data-in': g }, h('label', { class: 'okm' }, check(i)), h('button', { class: 'row wide', onclick: () => costSheet(i) }, costBadge(i), h('span', { class: 't' }, h('b', {}, i.name), h('small', {}, [costDate(t, i) && longDate(costDate(t, i)), i.detail].filter(Boolean).join(' · ') || COST[i.type]), i.memo && h('small', { class: 'cm' }, links(i.memo, true))), h('span', { class: 'amt' }, h('b', {}, won(i.amt * i.rate)), other(i))));
+  const head = (name, l, g) => name && (wide.matches ? h('tr', { class: 'cg', 'data-g': g }, h('td', { colspan: 2 }, name, h('span', {}, `${l.length}건`)), h('td', { class: 'num' }, won(sum(l))), h('td', { colspan: 3 })) : h('div', { class: 'cg', 'data-g': g }, h('span', {}, name), h('b', {}, won(sum(l)))));
+  const rows = groups.map(([name, l], g) => [head(name, l, g), l.map(i => row(i, g))]), search = costFind != null && h('input', { class: 'cfind', type: 'search', value: costFind, placeholder: '장소, 상세, 메모', 'aria-label': '지출 찾기', oninput: e => { costFind = e.target.value; costHide(); } });
+  setTimeout(costHide);
+  return h('div', { class: 'live' }, h('div', { class: 'cv' }, h('div', { class: 'cvs', role: 'group', 'aria-label': '보기' }, Object.entries(VIEWS).map(([k, [n, d]]) => h('button', { 'aria-pressed': String(k === costView), onclick: () => pick(k) }, svg(d), n))),
+      h('div', { class: 'cvt' }, search, h('button', { class: 'ico', 'aria-label': '지출 찾기', title: '찾기', 'aria-pressed': String(costFind != null), onclick: () => { costFind = costFind == null ? '' : null; redraw(); $('.cfind')?.focus(); } }, svg(ICON.search)),
+        h('button', { class: 'csort', title: '정렬 바꾸기', onclick: () => { costSort = { new: 'old', old: 'big', big: 'new' }[costSort]; redraw(); } }, svg('M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4'), { new: '최근 날짜순', old: '오래된 순', big: '큰 금액순' }[costSort]))),
+    wide.matches ? h('div', { class: 'ctw' }, h('table', { class: 'tbl cost' }, h('thead', {}, h('tr', {}, COLS.map(([n, d]) => h('th', {}, h('span', {}, svg(d), n))))), h('tbody', {}, costView === 'input' && costQuick(t), rows))) : rows,
+    !list.length && h('div', { class: 'none' }, all.length ? '모두 완료했어요. [전체지출]에서 볼 수 있어요.' : '지출을 넣으면 합계가 나와요.'),
+    h('div', { class: 'ctot' }, h('span', {}, '총 지출'), h('b', { class: 'sum' }, won(sum(all)))),
+    h('p', { class: 'src' }, h('a', { href: 'https://www.exchangerate-api.com', target: '_blank', rel: 'noopener' }, 'Rates By Exchange Rate API')));
+}
+// 글을 쓰는 중에도 입력칸은 그대로 두고 목록만 바꾼다. 빠른 지출 입력 줄에 적던 값도 옮겨 준다(fresh면 비운다).
+const quickCost = () => [...document.querySelectorAll('.costq input,.costq select')];
+function swapLive(fresh) {
+  const t = curTrip(); drawTop(t);
+  const cur = document.querySelectorAll('.live'); if (!cur.length || !EXTRA_SCREENS[route[0]]) return render();
+  const old = fresh === true ? [] : quickCost(), at = old.indexOf(document.activeElement), s = $('.scroll'), y = s.scrollTop;
+  cur[0].replaceWith(checkLive(t)); cur[1].replaceWith(costLive(t));
+  quickCost().forEach((e, k) => { if (old[k]) { e.value = old[k].value; if (k === at) e.focus({ preventScroll: true }); } }); s.scrollTop = y;
 }
 let later = false;
-function remoteRender(t, talk) {
+function remoteRender(t) {
   rebase();
-  if (talk.length && !(route[0] === 'talk' && route[1] === t.id)) { const n = talk.filter(i => i.by !== me?.id && i.at > Date.now() - 6e5).at(-1); if (n) toast(`${n.name}: ${n.memo.slice(0, 60)}`); }
   if (route[0] !== 'home' && route[1] !== t.id) return;
   if (busyEdit() || drag) { later = true; return; }
   if ($('#sheet').open) { later = true; if (EXTRA_SCREENS[route[0]]) swapLive(); return; }
