@@ -32,10 +32,13 @@ function flightSheet(d, i) {
   const sel = h('select', {}, [...Array(dayCount(t)).keys()].map(k => { const x = dt(t.start, k); return h('option', { value: k, selected: k === (i?.day ?? d) }, `day ${k + 1} · ${md(x)}/${wd(x)}`); }));
   const msg = h('p', { class: 'err', role: 'status' }), picks = h('div', {});
   const say = (m, ok) => { msg.textContent = m; msg.classList.toggle('ok', !!ok); };
-  let auto = ''; // 직전 조회가 메모에 적은 줄. 다시 불러오면 지우고 새로 적는다.
+  let auto = '', last = null; // 직전 조회가 메모에 적은 줄과 칸에 채운 값
+  const wipeMemo = () => { if (auto) memo.value = memo.value.split('\n').filter(x => x !== auto).join('\n'); auto = ''; };
+  // 다른 편명이나 날짜를 찾을 때 앞 항공편의 값이 남아 잘못 저장되지 않게 비운다. 직접 고친 칸은 둔다.
+  const wipe = of => { if (!last || last.of === of) return; [from, to, time, end].forEach((x, k) => { if (x.value === last.v[k]) x.value = ''; }); wipeMemo(); last = null; };
   const fill = (f, no) => {
     name.value = `${f.airline} ${no.join('')}`.trim(); from.value = f.from; to.value = f.to; time.value = f.time; end.value = f.end; picks.replaceChildren();
-    if (auto) memo.value = memo.value.split('\n').filter(x => x !== auto).join('\n');
+    wipeMemo(); last = { of: no.join('') + sel.value, v: [f.from, f.to, f.time, f.end] };
     auto = [f.term && `출발 터미널 ${f.term}`, f.days > 0 && (f.days === 1 ? '다음 날 도착' : `${f.days}일 뒤 도착`), f.days < 0 && '현지 날짜로 전날 도착'].filter(x => x && !memo.value.includes(x)).join(', ');
     memo.value = [memo.value.trim(), auto].filter(Boolean).join('\n').slice(0, 1000);
     const miss = [!f.from && '출발지', !f.to && '도착지', !f.time && '출발 시각', !f.end && '도착 시각'].filter(Boolean);
@@ -44,7 +47,7 @@ function flightSheet(d, i) {
   const load = h('button', { class: 'cta soft', onclick: async () => {
     const no = flightNo(name.value); picks.replaceChildren();
     if (!no) return say('편명을 KE723처럼 넣어 주세요.');
-    const same = [name.value, sel.value].join(); load.disabled = true; load.textContent = '불러오는 중'; say('');
+    const same = [name.value, sel.value].join(); wipe(no.join('') + sel.value); load.disabled = true; load.textContent = '불러오는 중'; say('');
     try {
       const list = await findFlights(no, iso(dt(t.start, +sel.value)));
       if (same !== [name.value, sel.value].join()) say('편명이나 날짜가 바뀌었어요. 다시 불러오세요.');
