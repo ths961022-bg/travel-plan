@@ -68,5 +68,6 @@ const groupLabel = ns => ns.at(-1) - ns[0] === ns.length - 1 ? `${ns[0]}–${ns.
 function openGroup(ps) {
   const la = ps.map(p => p.i.lat), lo = ps.map(p => p.i.lng), a = [Math.min(...lo), Math.min(...la)], b = [Math.max(...lo), Math.max(...la)];
   if (map.getZoom() >= 17.5 || Math.max(b[0] - a[0], b[1] - a[1]) < 2e-4) return focusPlace(ps[0].i); // 같은 자리라 확대해도 나뉘지 않는다
-  map.fit(ps.map(p => p.i), Math.min(70, mapEl.offsetWidth / 5), 18);
+  const z = map.getZoom(); map.fit(ps.map(p => p.i), Math.min(70, mapEl.offsetWidth / 5, mapEl.offsetHeight / 5), 18);
+  if (map.getZoom() <= z) map.jump({ lat: (a[1] + b[1]) / 2, lng: (a[0] + b[0]) / 2 }, Math.min(18, Math.floor(z) + 1)); // 누를 때마다 적어도 한 단계는 확대한다
 }

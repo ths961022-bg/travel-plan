@@ -11,7 +11,7 @@ const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; 
 function putItem(t, i, v) { const x = i && t.items.find(y => y.id === i.id); if (x) { Object.assign(x, v, { u: tick(x) }); delete x.del; return x; } const n = { id: uid(), day: 0, order: 0, name: '', time: '', memo: '', ...v, u: Date.now() }; t.items.push(n); return n; }
 function dropItem(t, id) { const k = t.items.findIndex(x => x.id === id); if (k >= 0) t.items[k] = { id, del: 1, u: tick(t.items[k]) }; }
 function extraPills(t) {
-  const c = ex(t, 'check'), sum = ex(t, 'cost').reduce((a, i) => a + i.amt * i.rate, 0);
+  const c = ex(t, 'check'), sum = total(t);
   return [h('button', { class: 'pill', onclick: () => bookSheet(day) }, '+ 항공권·숙소'),
     h('button', { class: 'pill mob', onclick: () => go('check/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '')), h('button', { class: 'pill mob', onclick: () => go('cost/' + t.id) }, '가계부' + (sum ? ' ' + won(sum) : ''))];
 }
@@ -70,21 +70,25 @@ function checkLive(t) {
     !list.length && h('button', { class: 'pill blue', onclick: () => putChecks(BASIC) }, '기본 준비물 넣기'),
     list.map(i => h('div', { class: 'ck' + (i.done ? ' done' : '') }, h('label', {}, h('input', { type: 'checkbox', checked: i.done, onchange: e => { putItem(curTrip(), i, { done: e.target.checked }); persist(); swapLive(); } }), h('span', {}, i.name)), h('button', { class: 'ico', 'aria-label': `${i.name} 삭제`, onclick: () => { const T = curTrip(), old = T.items.find(x => x.id === i.id); dropItem(T, i.id); persist(); swapLive(); if (old && !old.del) undoable(T, [old], `'${i.name.slice(0, 20)}' 삭제했어요`); } }, '×'))));
 }
-/* 지출내역: 입력(아직 완료하지 않은 것) · 전체지출 · 날짜별 · 분류별 */
-const VIEWS = { input: ['입력', 'M3 6h18v12H3zM3 10h18M7 15h4'], all: ['전체지출', 'M3 5h18v14H3zM3 10h18M3 14.500h18M9 5v14'], date: ['날짜별', 'M4 6h16v14H4zM4 11h16M8 3v5m8-5v5'], type: ['분류별', 'M4 4h7v7H4zM17.500 4l3.500 7h-7zM7.500 21a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM14 14h7v7h-7z'] };
+/* 지출내역: 전체지출 · 날짜별 · 분류별 */
+const VIEWS = { all: ['전체지출', 'M3 5h18v14H3zM3 10h18M3 14.500h18M9 5v14'], date: ['날짜별', 'M4 6h16v14H4zM4 11h16M8 3v5m8-5v5'], type: ['분류별', 'M4 4h7v7H4zM17.500 4l3.500 7h-7zM7.500 21a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM14 14h7v7h-7z'] };
 const COLS = [['지출 장소', 'M3 18l4-12 4 12M4.500 14h5M20 18v-7m0 3.500a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'], ['지출 날짜', VIEWS.date[1]], ['금액', 'M9 4 7 20M17 4l-2 16M4 9h16M4 15h16'], ['상세', 'M4 6h16M4 12h16M4 18h10'], ['완료', 'M5 4h14v16H5zM8 12l3 3 5-6'], ['메모', 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3']];
-let costView = 'input', costSort = 'new', costFind = null;
+let costView = 'all', costSort = 'new', costFind = null;
 const costDate = (t, i) => i.date || (i.day >= 0 ? iso(dt(t.start, i.day)) : '');
 const dayOf = (t, d) => { const n = d ? Math.round((Date.parse(d) - Date.parse(t.start)) / 864e5) : -1; return n >= 0 && n < dayCount(t) ? n : -1; };
 const longDate = d => d ? `${+d.slice(0, 4)}년 ${+d.slice(5, 7)}월 ${+d.slice(8)}일` : '날짜 없음';
-function costDone(i, on) { putItem(curTrip(), i, { done: on }); persist(); swapLive(); if (costView === 'input' && on) toast('완료했어요. [전체지출]에서 볼 수 있어요', ['되돌리기', () => { putItem(curTrip(), i, { done: false }); persist(); swapLive(); }]); }
+function costDone(i, on) { putItem(curTrip(), i, { done: on }); persist(); swapLive(); }
+function costAll(on) { // 전체 체크와 전체 해제. 바뀐 것만 고치고 되돌릴 수 있게 한다
+  const ids = ex(curTrip(), 'cost').filter(i => i.done !== on).map(i => i.id), set = v => { const T = curTrip(); if (T) ex(T, 'cost').filter(i => ids.includes(i.id)).forEach(i => putItem(T, i, { done: v })); persist(); if (route[0] === 'cost') swapLive(); };
+  set(on); toast(on ? '모두 체크했어요' : '모두 해제했어요', ['되돌리기', () => set(!on)]);
+}
 function costHide() { // 찾는 글자가 없는 줄을 가린다. 다시 그리지 않아 한글 입력이 끊기지 않는다.
   const q = (costFind || '').trim().toLowerCase(); document.querySelectorAll('.live [data-find]').forEach(e => e.hidden = !!q && !e.dataset.find.includes(q));
   document.querySelectorAll('.live [data-g]').forEach(e => e.hidden = !!q && ![...document.querySelectorAll(`.live [data-in="${e.dataset.g}"]`)].some(x => !x.hidden));
 }
 function costLive(t) {
-  const all = ex(t, 'cost'), sum = l => l.reduce((a, i) => a + i.amt * i.rate, 0), dir = { new: [1, -1], old: [1, 1], big: [2, -1] }[costSort], key = i => dir[0] === 1 ? costDate(t, i) : i.amt * i.rate;
-  const list = all.filter(i => costView !== 'input' || !i.done).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * dir[1] || (a.id < b.id ? -1 : 1));
+  const all = ex(t, 'cost'), sum = costSum, on = all.filter(i => i.done).length, dir = { new: [1, -1], old: [1, 1], big: [2, -1] }[costSort], key = i => dir[0] === 1 ? costDate(t, i) : i.amt * i.rate;
+  const list = [...all].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * dir[1] || (a.id < b.id ? -1 : 1));
   const redraw = () => swapLive(), pick = k => { costView = k; redraw(); };
   const groups = costView === 'date' ? [...new Set(list.map(i => costDate(t, i)))].sort((a, b) => (a < b ? -1 : 1) * (costSort === 'old' ? 1 : -1)).map(d => { const n = dayOf(t, d); return [longDate(d) + (n >= 0 ? ` · day ${n + 1}` : ''), list.filter(i => costDate(t, i) === d)]; })
     : costView === 'type' ? Object.keys(COST).map(k => [COST[k], list.filter(i => i.type === k)]).filter(g => g[1].length).sort((a, b) => sum(b[1]) - sum(a[1])) : [['', list]];
@@ -97,11 +101,11 @@ function costLive(t) {
   const rows = groups.map(([name, l], g) => [head(name, l, g), l.map(i => row(i, g))]), search = costFind != null && h('input', { class: 'cfind', type: 'search', value: costFind, placeholder: '장소, 상세, 메모', 'aria-label': '지출 찾기', oninput: e => { costFind = e.target.value; costHide(); } });
   setTimeout(costHide);
   return h('div', { class: 'live' }, h('div', { class: 'cv' }, h('div', { class: 'cvs', role: 'group', 'aria-label': '보기' }, Object.entries(VIEWS).map(([k, [n, d]]) => h('button', { 'aria-pressed': String(k === costView), onclick: () => pick(k) }, svg(d), n))),
-      h('div', { class: 'cvt' }, search, h('button', { class: 'ico', 'aria-label': '지출 찾기', title: '찾기', 'aria-pressed': String(costFind != null), onclick: () => { costFind = costFind == null ? '' : null; redraw(); $('.cfind')?.focus(); } }, svg(ICON.search)),
+      h('div', { class: 'cvt' }, costView === 'all' && all.length > 0 && costFind == null && h('div', { class: 'call' }, h('button', { disabled: on === all.length, onclick: () => costAll(true) }, '전체 체크'), h('button', { disabled: !on, onclick: () => costAll(false) }, '전체 해제')), search, h('button', { class: 'ico', 'aria-label': '지출 찾기', title: '찾기', 'aria-pressed': String(costFind != null), onclick: () => { costFind = costFind == null ? '' : null; redraw(); $('.cfind')?.focus(); } }, svg(ICON.search)),
         h('button', { class: 'csort', title: '정렬 바꾸기', onclick: () => { costSort = { new: 'old', old: 'big', big: 'new' }[costSort]; redraw(); } }, svg('M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4'), { new: '최근 날짜순', old: '오래된 순', big: '큰 금액순' }[costSort]))),
-    wide.matches ? h('div', { class: 'ctw' }, h('table', { class: 'tbl cost' }, h('thead', {}, h('tr', {}, COLS.map(([n, d]) => h('th', {}, h('span', {}, svg(d), n))))), h('tbody', {}, costView === 'input' && costQuick(t), rows))) : rows,
-    !list.length && h('div', { class: 'none' }, all.length ? '모두 완료했어요. [전체지출]에서 볼 수 있어요.' : '지출을 넣으면 합계가 나와요.'),
-    h('div', { class: 'ctot' }, h('span', {}, '총 지출'), h('b', { class: 'sum' }, won(sum(all)))),
+    wide.matches ? h('div', { class: 'ctw' }, h('table', { class: 'tbl cost' }, h('thead', {}, h('tr', {}, COLS.map(([n, d]) => h('th', {}, h('span', {}, svg(d), n))))), h('tbody', {}, costView === 'all' && costQuick(t), rows))) : rows,
+    !list.length && h('div', { class: 'none' }, '지출을 넣으면 합계가 나와요.'),
+    h('div', { class: 'ctot' }, h('span', {}, '총 지출', all.length > 0 && h('small', {}, `체크 ${on}/${all.length}건`)), h('b', { class: 'sum' }, won(sum(all)))),
     h('p', { class: 'src' }, h('a', { href: 'https://www.exchangerate-api.com', target: '_blank', rel: 'noopener' }, 'Rates By Exchange Rate API')));
 }
 // 글을 쓰는 중에도 입력칸은 그대로 두고 목록만 바꾼다. 빠른 지출 입력 줄에 적던 값도 옮겨 준다(fresh면 비운다).

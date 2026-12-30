@@ -12,7 +12,7 @@ const CATS = {
 const catColor = c => `--c:var(${(CATS[c] || CATS.see)[1]})`;
 const ICON = { jet: 'M21 16v-2l-8-5V3.500a1.500 1.500 0 0 0-3 0V9l-8 5v2l8-2.500V19l-2 1.500V22l3.500-1 3.500 1v-1.500L13 19v-5.500z', back: 'M20 12H4m7-7-7 7 7 7', share: 'M12 15V3m-4 4 4-4 4 4M4 13v7h16v-7', map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14',
   menu: 'M4 6h16M4 12h16M4 18h16', plane: 'M3 13l18-9-6 17-4-7zM11 14l10-10', down: 'M5 9l7 7 7-7', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm5-2 5 5', route: 'M9 21V9h9m-4-4 4 4-4 4M9 9V4',
-  locate: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 2v5m0 10v5M2 12h5m10 0h5', grip: 'M5 9h14M5 15h14' };
+  locate: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 2v5m0 10v5M2 12h5m10 0h5', grip: 'M5 9h14M5 15h14', expand: 'M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7' };
 function svg(d) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; }
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -93,6 +93,7 @@ function prevOf(t, i) { const p = places(t, i.day).map(x => x.i).filter(hasLoc);
 /* ---------- 지도 ---------- */
 let map, mapReady = false, marks = [], fitKey = '', focusId = null, meMark;
 const mapEl = $('#map');
+document.addEventListener('gesturestart', e => { if (matchMedia('(pointer:coarse)').matches) e.preventDefault(); }); // 아이폰: 두 손가락으로 화면 전체가 확대되지 않게 한다. 지도는 구글 지도가 따로 확대한다.
 let mapBusy = false;
 function mapDown(m) { marks.forEach(x => x.remove()); marks = []; map = null; mapReady = false; fitKey = ''; mapEl.replaceChildren(h('p', { class: 'mapoff' }, m)); }
 async function startMap() { // 지도를 여는 횟수가 사용량이 되므로 여행을 처음 열 때 한 번만 만든다
@@ -193,7 +194,8 @@ function onRoute() {
   }
   if (route[1] !== old[1]) { const t = route[0] === 'view' ? null : curTrip(); day = t ? Math.max(0, todayIdx(t)) : 0; focusId = null; if (t) delete scrolls['trip/' + t.id]; }
   if (route[0] === 'add') { day = +route[2] || 0; add = { mode: '', results: [], sel: [], fit: 0, cat: route[3] || 'see', msg: '' }; } else add = null;
-  if (route[0] === 'edit') picked = new Set();
+  // 편집은 보던 날짜에서 열고, 편집하며 고른 날짜로 일정에 돌아간다
+  if (route[0] === 'edit') { picked = new Set(); delete scrolls[route.join('/')]; editDay = day; } else { if (editDay != null && editDay !== day && route[0] === 'trip') delete scrolls[route.join('/')]; editDay = null; }
   render();
   if (route[0] === 'add' && route[3]) nearby(route[3], true);
 }
@@ -212,8 +214,8 @@ function render() {
   const [kids, host] = (SCREENS[r] || SCREENS.home)(t);
   const draftText = holdDraft(); $('#panel').replaceChildren(...kids.filter(Boolean)); draftText(); $('#panel').dataset.key = route.join('/');
   hostMap(host); if (t && wide.matches) afterBoard(t); sideDays(t);
-  const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')], days = r === 'trip' || r === 'view'; if (to == null && days && t && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (days) n.onscroll = spy; }
-  if ($('.cards')) cardSpy(); if (r === 'trip' || r === 'view') markDay();
+  const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')], days = r === 'trip' || r === 'view' || r === 'edit'; if (to == null && days && t && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (days) n.onscroll = spy; }
+  if ($('.cards')) cardSpy(); if (r === 'trip' || r === 'view' || r === 'edit') markDay();
   if (t && !EXTRA_SCREENS[r]) startMap(); drawMap(); rebase(); if (t && r !== 'view') freshen(t);
 }
 wide.onchange = render;
@@ -223,7 +225,7 @@ const TITLE = ['M103.4 0L106.4 0.2L108.2 1.1L109.5 2.4L110.5 4.2L110.8 6.1L110.8
 function title() { const s = svg(TITLE[0]), p = s.firstChild.cloneNode(); p.setAttribute('d', TITLE[1]); s.append(p); s.setAttribute('viewBox', '0 0 405 100'); s.setAttribute('class', 'wm'); return s; }
 const homeBtn = () => h('button', { class: 'brand', 'aria-label': '여행이야기 홈으로', title: '홈으로', onclick: () => go('') }, svg(ICON.jet), title());
 const dayChips = (t, pick) => [...Array(dayCount(t)).keys()].map(d => h('button', { 'aria-pressed': String(d === day), onclick: () => pick(d) }, 'day ' + (d + 1)));
-// 휴대폰 일정의 날짜 줄. 좌우로 밀어 고르고, 아래로 넘기면 보고 있는 날짜가 따라온다.
+// 휴대폰 일정과 일정 편집의 날짜 줄. 좌우로 밀어 고르고, 아래로 넘기면 보고 있는 날짜가 따라온다.
 function dayBar(t) {
   const now = todayIdx(t);
   return h('div', { class: 'dbar' }, h('div', { class: 'days', role: 'group', 'aria-label': '날짜' }, [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('button', { 'data-d': d, 'aria-pressed': String(d === day), onclick: () => jump(d) }, h('b', {}, `day ${d + 1}`), h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('i', { title: '오늘' })); })),
@@ -239,10 +241,10 @@ function jump(d) {
   markDay(); sideDays(curTrip()); drawMap();
 }
 // 일정을 넘기면 지도도 그 날로 바뀐다.
-let hold = 0, spyT;
+let hold = 0, spyT, editDay = null;
 function spy() {
   clearTimeout(spyT); spyT = setTimeout(() => {
-    if (Date.now() < hold || !['trip', 'view'].includes(route[0]) || !$('.scroll')) return;
+    if (Date.now() < hold || !['trip', 'view', 'edit'].includes(route[0]) || !$('.scroll')) return;
     const s = $('.scroll'), y = s.scrollTop + ($('.strip')?.offsetHeight || 0) + 60;
     let d = 0; document.querySelectorAll('[data-day]').forEach(e => { if (e.offsetTop <= y) d = +e.dataset.day; });
     if (s.scrollTop > 0 && s.scrollTop + s.clientHeight >= s.scrollHeight - 2 && !places(curTrip(), d).length) return;
@@ -337,7 +339,7 @@ const SCREENS = {
     return [[bar('', h('span', { class: 't' }, homeBtn()), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => tripSheet(t))),
       h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, h('h1', {}, t.name, ' ', h('button', { onclick: () => tripSheet(t) }, '편집')), h('p', {}, period(t.start, t.days)), t.room && syncOn() && h('p', { id: 'syncState', role: 'status', 'data-s': conns.get(t.id)?.state || 'wait' }, STATES[conns.get(t.id)?.state || 'wait']),
         h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ Together'), extraPills(t))),
-        h('div', { class: 'strip' }, h('div', { class: 'smap' }, host, h('button', { class: 'open', 'aria-label': '지도 크게 보기', onclick: () => go('map/' + t.id) })), dayBar(t)), secs, h('div', { style: 'height:30vh' }))], host];
+        h('div', { class: 'strip' }, h('div', { class: 'smap' }, host, h('button', { class: 'open', 'aria-label': '지도 크게 보기', onclick: () => go('map/' + t.id) }, svg(ICON.expand))), dayBar(t)), secs, h('div', { style: 'height:30vh' }))], host];
   },
   map(t) {
     const host = h('div', { class: 'host' }), ps = places(t, day);
@@ -349,11 +351,11 @@ const SCREENS = {
         hasLoc(i) && wayBtn(t, i, 'round', svg(ICON.route)))) : h('button', { class: 'cta gray', onclick: () => go(`add/${t.id}/${day}`) }, `day ${day + 1} 장소 추가`))], host];
   },
   edit(t) {
-    const box = h('div', { class: 'scroll', style: 'position:relative' }), foot = h('div', { class: 'foot duo' });
+    const box = h('div', { class: 'scroll', style: 'position:relative;padding-bottom:50vh' }), foot = h('div', { class: 'foot duo' });
     const row = i => { const e = h('div', { class: 'er', 'data-id': i.id }, h('input', { type: 'checkbox', checked: picked.has(i.id), 'aria-label': `${i.cat === 'memo' ? '메모' : i.name} 선택`, onchange: v => { v.target.checked ? picked.add(i.id) : picked.delete(i.id); bottom(); } }),
-      h('span', { class: 't' }, h('b', {}, i.cat === 'memo' ? '메모' : i.name), h('small', {}, i.cat === 'memo' ? i.memo.slice(0, 40) : i.cat === 'flight' ? '항공편' : CATS[i.cat][0])), h('button', { class: 'grip', 'aria-label': `${i.name || '메모'} 순서 변경, 위아래 화살표 키 사용` }, svg(ICON.grip)));
+      h('span', { class: 't', onclick: () => e.querySelector('input').click() }, h('b', {}, i.cat === 'memo' ? '메모' : i.name), h('small', {}, i.cat === 'memo' ? i.memo.slice(0, 40) : i.cat === 'flight' ? '항공편' : CATS[i.cat][0])), h('button', { class: 'grip', 'aria-label': `${i.name || '메모'} 순서 변경, 위아래 화살표 키 사용` }, svg(ICON.grip)));
       dragRow(e, box, commit); return e; };
-    for (let d = 0; d < dayCount(t); d++) { const x = dt(t.start, d); box.append(h('div', { class: 'eh', 'data-head': d }, `day ${d + 1} `, h('span', {}, `${md(x)}/${wd(x)}`)), ...dayItems(t, d).map(row)); }
+    for (let d = 0; d < dayCount(t); d++) { const x = dt(t.start, d); box.append(h('div', { class: 'eh', 'data-head': d, 'data-day': d }, `day ${d + 1} `, h('span', {}, `${md(x)}/${wd(x)}`)), ...dayItems(t, d).map(row)); }
     function commit() {
       const T = curTrip(); let d = 0, k = 0;
       for (const e of box.children) { if (e.dataset.head) { d = +e.dataset.head; k = 0; continue; }
@@ -366,7 +368,7 @@ const SCREENS = {
         h('button', { class: 'cta gray', disabled: !n, onclick: () => daySheet(T, d => { for (const i of live(T).filter(i => picked.has(i.id) && i.day !== d).sort((a, b) => a.day - b.day || a.order - b.order)) Object.assign(i, { order: nextOrder(T, d), day: d, u: tick(i) }); picked = new Set(); save(); }) }, '다른 날로 이동'));
     }
     bottom();
-    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '일정 편집')), h('button', { class: 'pill sm on', onclick: () => back('trip/' + t.id) }, '완료')), box, foot]];
+    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '일정 편집')), h('button', { class: 'pill sm on', onclick: () => back('trip/' + t.id) }, '완료')), dayBar(t), box, foot]];
   },
   add(t) {
     const host = h('div', { class: 'host' });
@@ -562,5 +564,11 @@ sheet.addEventListener('close', () => setTimeout(() => { if (later && !sheet.ope
 addEventListener('hashchange', onRoute);
 Object.assign(SCREENS, EXTRA_SCREENS);
 onRoute(); hubOpen();
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+// 새 버전을 받으면 알린다. 처음 설치할 때는 알리지 않고, 입력창이나 다른 알림이 떠 있으면 끝난 뒤에 보여 준다.
+function newVersion() { if (document.hidden || sheet.open || !$('#toast').hidden) return setTimeout(newVersion, 1000); toast('버전이 업데이트됐어요!', ['새로고침', () => location.reload()]); }
+if ('serviceWorker' in navigator && isSecureContext) {
+  const sw = navigator.serviceWorker; let had = !!sw.controller;
+  sw.addEventListener('controllerchange', () => { if (had) newVersion(); had = true; });
+  sw.register('sw.js').then(r => { const look = () => { if (!document.hidden) r.update().catch(() => {}); }; document.addEventListener('visibilitychange', look); setInterval(look, 18e5); }).catch(() => {});
+}
 navigator.storage?.persist?.();

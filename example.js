@@ -28,9 +28,9 @@ function exampleTrip(start) {
     { cat: 'flight', name: '예시항공 EX101', from: '인천', to: '간사이', time: '09:00', end: '10:50', order: -1, memo: '예약번호를 여기에 적어 두세요' },
     { cat: 'flight', name: '예시항공 EX102', from: '간사이', to: '인천', time: '18:00', end: '19:55', day: 4, order: 99 },
     ...['여권', '항공권', '숙소 예약 확인서', '유심·이심', '어댑터', '교통카드'].map((name, k) => ({ cat: 'check', name, done: k < 2, order: k })),
-    { cat: 'cost', name: '숙소 4박 (예시 금액)', amt: 480000, cur: 'KRW', rate: 1, type: 'stay', day: -1 },
-    { cat: 'cost', name: '구로몬 시장 점심 (예시 금액)', amt: 6000, cur: 'JPY', rate: 9.5, type: 'food' },
-    { cat: 'cost', name: '전망대 입장권 (예시 금액)', amt: 4000, cur: 'JPY', rate: 9.5, type: 'see', day: 1 }
+    { cat: 'cost', done: true, name: '숙소 4박 (예시 금액)', amt: 480000, cur: 'KRW', rate: 1, type: 'stay', day: -1 },
+    { cat: 'cost', done: true, name: '구로몬 시장 점심 (예시 금액)', amt: 6000, cur: 'JPY', rate: 9.5, type: 'food' },
+    { cat: 'cost', done: true, name: '전망대 입장권 (예시 금액)', amt: 4000, cur: 'JPY', rate: 9.5, type: 'see', day: 1 }
   ].map((o, k) => ({ ...base, id: 'examplex' + k, ...o }));
   return { id: 'example5days', name: '오사카, 교토 여행(예시)', start, days: 5, u, cities: [{ name: '오사카', lat: 34.69, lng: 135.5 }, { name: '교토', lat: 35.01, lng: 135.77 }],
     items: rows.map((r, k) => { const [day, cat, name, time, lat, lng, memo] = r.split('|'); return { id: 'example' + k, u, cat, day: +day, order: k, name, time, memo, ...(lat ? { lat: +lat, lng: +lng } : {}) }; }).concat(more) };
