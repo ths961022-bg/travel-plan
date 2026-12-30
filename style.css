@@ -12,8 +12,6 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 #panel{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:#fff}
 #mapSide{display:none;position:relative;flex:1}
 #sideHost{position:absolute;inset:0}
-#sideDays{position:absolute;left:12px;right:60px;top:8px;pointer-events:none}
-#sideDays button{pointer-events:auto;box-shadow:0 1px 5px #0002}
 #map{width:100%;height:100%;background:#e8eef0}
 .maplibregl-ctrl-attrib{font-size:10px}
 /* 머리글 */
@@ -135,12 +133,6 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 #shareUrl{font-size:12px!important;word-break:break-all}
 .mine{padding:14px 0}.mine p{color:var(--sub);font-size:14px}
 #toast{position:fixed;z-index:99;left:50%;bottom:96px;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:12px 18px;border-radius:8px;background:#333e;color:#fff;font-size:14px}
-@media(min-width:900px){
-  body.withmap #panel{flex:0 0 440px;border-right:1px solid var(--line)}
-  body.withmap #mapSide{display:block}
-  #sheet{margin:auto;border-radius:16px}
-  .strip,.addmap,.maponly{display:none!important}
-}
 /* 항공편·체크리스트·가계부·일행톡 */
 .no.air{background:#fff;border:1px solid #cfd8e3;color:var(--blue)}.no.air svg{width:14px;height:14px}
 .badge{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 5px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px}
@@ -171,3 +163,81 @@ a.cta{display:grid;place-items:center}.now .cta{margin-top:14px}
 .opt.mid{margin-top:8px;border:0;text-align:center;color:#666}
 #toast:not([hidden]){display:flex;align-items:center;gap:8px;width:max-content}#toast button{flex:none;min-height:44px;margin:-12px -10px -12px 4px;padding:0 10px;color:#9cc8ff;font-weight:700}
 .inst{position:relative;margin-bottom:28px;padding:16px 18px;border:1px solid var(--line);border-radius:12px;font-size:14px;color:#555}.inst b{font-size:16px;color:var(--dark)}.inst .ico{position:absolute;right:4px;top:4px;font-size:20px;color:#999}.inst ol{margin:8px 0;padding-left:20px}.inst p{margin:0;color:var(--sub);font-size:13px}
+.week.pcw{display:none}
+/* PC 화면 */
+@media(min-width:900px){
+  .mob,.strip,.addmap,.maponly{display:none!important}
+  #sheet{margin:auto;border-radius:16px}
+  button:not(:disabled):hover,a:hover{filter:brightness(.97)}
+  body{display:grid;grid-template:64px minmax(0,1fr)/1fr}
+  body.withmap{grid-template-columns:104px 400px minmax(0,1fr)}
+  body[data-screen=add]{grid-template-columns:0 440px minmax(0,1fr)}
+  #panel{min-height:0;grid-column:1/-1}
+  body.withmap #panel{grid-column:2;border-right:1px solid var(--line)}
+  body.withmap #mapSide{display:block;grid-column:3}
+  /* 위쪽 메뉴 */
+  #top{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-width:0;padding:0 24px;border-bottom:1px solid var(--line);background:#fff}
+  #top .gap{flex:1}
+  .brand{flex:none;margin-right:16px;font-size:20px;font-weight:800;color:var(--blue)}
+  .tname{flex:0 1 auto;min-width:0;margin-right:auto;padding:6px 10px;border-radius:8px}.tname:hover{background:var(--soft)}
+  .tname b,.tname span{display:block;max-width:300px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.tname b{font-size:15px;color:var(--dark)}.tname span{font-size:12px;color:var(--sub)}
+  #top nav{flex:none;align-self:stretch;display:flex;gap:4px;margin-right:16px}
+  #top nav button{padding:3px 14px 0;border-bottom:3px solid transparent;color:#777;font-size:15px;font-weight:600}#top nav button:hover{color:var(--dark)}
+  #top nav button[aria-current=page]{color:var(--blue);border-color:var(--blue)}#top .pill{flex:none}
+  /* 날짜 목록 */
+  #sideDays{grid-column:1;overflow-y:auto;position:relative;padding:12px 8px;border-right:1px solid var(--line);background:#fafbfc;scrollbar-width:thin}
+  #sideDays button{display:block;width:100%;margin-bottom:4px;padding:10px 8px;border-radius:10px;text-align:center}#sideDays button:hover{background:#eef1f5}
+  #sideDays b{display:block;font-size:15px;color:#666}#sideDays small{display:block;font-size:12px;color:var(--sub)}
+  #sideDays button[aria-pressed=true]{background:#e3efff}#sideDays [aria-pressed=true] b{color:var(--blue)}
+  #sideDays em{padding:1px 7px;border-radius:9px;background:var(--blue);color:#fff;font-style:normal}
+  /* 일정 */
+  body[data-screen=trip] .bar,.head h1,.head h1+p{display:none}
+  .head{padding:16px 20px 4px}#syncState{margin:0 0 12px}
+  .card:hover{box-shadow:0 2px 12px #0000002e;filter:none}
+  .card{min-height:0;padding:10px 14px}.card b{font-size:15px}.card .m{margin-top:6px;padding-top:6px;font-size:13px}
+  .no{margin-top:11px}.dayh{position:sticky;top:0;z-index:2;padding:8px 20px 4px;background:#fff}
+  .two button{min-height:38px}
+  .pin{transition:box-shadow .15s}.pin.hov{box-shadow:0 0 0 5px #368fff66,0 1px 4px #0005;z-index:3}
+  .maplibregl-popup{z-index:4}.maplibregl-popup-content{padding:18px;border-radius:12px;box-shadow:0 4px 20px #0003;font-size:14px;line-height:1.45}.maplibregl-popup{font-family:-apple-system,"Apple SD Gothic Neo",Pretendard,"Malgun Gothic",sans-serif}
+  .maplibregl-popup-close-button{width:36px;height:36px;font-size:20px;color:#888;text-align:center}
+  .pop{min-width:230px}.pop b{display:block;padding-right:20px;font-size:17px;color:var(--dark)}.pop p{margin:2px 0 12px;color:var(--sub)}.pop .memo{margin-bottom:12px;padding:10px 12px;font-size:14px}.pops{display:flex;gap:8px}.pops .pill{font-size:13px}
+  /* 장소 추가 */
+  body[data-screen=add] .bar{padding:12px 16px 2px 8px}body[data-screen=add] .bar input,.find .bar input{padding:0 14px;border-radius:8px;background:var(--soft);font-size:16px}
+  body[data-screen=add] .row{padding:8px 10px;margin:0 -10px;border-radius:8px}body[data-screen=add] .row:hover{background:var(--soft)}body[data-screen=add] .thumb{width:44px;height:44px}
+  body[data-screen=add] .chips{flex-wrap:wrap}
+  /* 첫 화면 */
+  .home{max-width:1160px;padding:48px 40px 60px}
+  .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:24px;align-items:stretch}
+  .hero .now{order:2;margin:0;padding:24px;display:flex;flex-direction:column}.now .cta{margin-top:auto;min-height:44px}.now .nb{margin-bottom:14px}
+  .start{display:flex;flex-direction:column;justify-content:center;padding:32px;border-radius:12px;background:#f7f8fa}.start h1{font-size:30px}.start .where{background:#fff;box-shadow:0 1px 6px #0000001a}
+  .trips{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+  .trip{padding:18px;border:1px solid var(--line);border-radius:12px}.trip:hover{border-color:#b9d6ff;box-shadow:0 2px 12px #00000014;filter:none}
+  /* 도시·날짜 */
+  body[data-screen=city] .wrap{max-width:1160px;padding-left:40px;padding-right:40px}.find .bar{padding:20px 0 8px}
+  .tabs button{flex:none;padding:0 24px}body[data-screen=city] .chips{flex-wrap:wrap}
+  body[data-screen=city] .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;padding-bottom:32px}
+  .list>h3{grid-column:1/-1}body[data-screen=city] .list h3{margin:14px 0 0;font-size:16px}body[data-screen=city] .list>.pill{grid-column:1/-1;justify-self:start}
+  body[data-screen=city] .row{position:relative;padding:12px 14px;border:1px solid var(--line);border-radius:12px}body[data-screen=city] .row:hover{border-color:#b9d6ff}
+  body[data-screen=city] .row .pill:hover{filter:none}body[data-screen=city] .row .pill::after{content:"";position:absolute;inset:0;border-radius:12px}body[data-screen=city] .row:has(.on){border-color:var(--blue);background:#f4f9ff}
+  body[data-screen=city] .row .ava{width:44px;height:44px;font-size:16px}
+  body[data-screen=city] .foot,body[data-screen=dates] .foot{display:flex;justify-content:flex-end;padding-top:14px;padding-bottom:18px}
+  body[data-screen=city] .foot .cta,body[data-screen=dates] .foot .cta{width:auto;min-width:300px;padding:0 24px}
+  body[data-screen=dates] .wrap{max-width:920px}body[data-screen=dates] .week:not(.pcw){display:none}.week.pcw{display:grid;padding:0 0 6px;margin-bottom:4px}
+  .cal{display:grid;grid-template-columns:1fr 1fr;gap:12px 56px;align-items:start;padding:0 20px 32px}.month button{height:42px}.month button:not(:disabled):hover{background:#eaf3ff}.month .a:hover,.month .b:hover{background:var(--blue)!important}
+  /* 체크리스트·가계부·일행톡: 지도 없이 넓게 */
+  body[data-screen=check] #panel,body[data-screen=cost] #panel,body[data-screen=talk] #panel{width:100%;max-width:1080px;margin:0 auto}
+  body[data-screen=check] .bar,body[data-screen=cost] .bar,body[data-screen=talk] .bar{min-height:76px;padding:12px 20px 0}
+  body[data-screen=check] .bar>.ico,body[data-screen=cost] .bar>.ico,body[data-screen=talk] .bar>.ico,body[data-screen=talk] .bar small{display:none}
+  body[data-screen=check] .bar b,body[data-screen=cost] .bar b,body[data-screen=talk] .bar b{font-size:24px}.bar .t{padding-left:0}
+  body[data-screen=check] #panel{max-width:920px}body[data-screen=check] .foot{order:1}body[data-screen=check] .scroll{order:2}
+  body[data-screen=check] .list{display:grid;grid-template-columns:1fr 1fr;column-gap:40px;align-items:start}body[data-screen=check] .list>.cnt{grid-column:1/-1}body[data-screen=check] .list>.pill{justify-self:start}
+  .ck:hover{background:#fafbfc}
+  body[data-screen=cost] .bar{padding-right:156px}body[data-screen=cost] .bar .pill{min-height:44px;border-radius:6px;padding:0 20px}body[data-screen=cost] .foot{position:absolute;right:20px;top:22px;z-index:6;padding:0}body[data-screen=cost] .foot .cta{width:auto;min-height:44px;padding:0 24px}
+  body[data-screen=cost] .list{display:grid;grid-template-columns:340px minmax(0,1fr);gap:40px;align-items:start;padding-top:8px}
+  .side{position:sticky;top:8px;padding:20px;border-radius:12px;background:#f7f8fa}.main>h3:first-child{margin-top:8px}.main .row.wide{padding:12px;border-bottom:1px solid #f3f3f3}.main .row.wide:hover{background:#fafbfc}.side .pay{background:#e3efff}
+  body[data-screen=talk] #panel{max-width:820px;border:solid var(--line);border-width:0 1px}body[data-screen=talk] .bar{border-bottom:1px solid var(--line);padding-bottom:12px}.bub{max-width:520px}
+}
+@media(min-width:900px) and (max-width:1180px){
+  body.withmap{grid-template-columns:84px 350px minmax(0,1fr)}body[data-screen=add]{grid-template-columns:0 380px minmax(0,1fr)}
+  .brand{margin-right:4px}.tname b,.tname span{max-width:170px}#top{padding:0 14px}#top nav{margin-right:4px}#top nav button{padding:3px 9px 0}
+}

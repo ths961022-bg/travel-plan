@@ -109,10 +109,10 @@ async function startMap() {
   } catch { mapEl.textContent = '지도를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; }
 }
 function hostMap(el) { (wide.matches && document.body.classList.contains('withmap') ? $('#sideHost') : el || $('#mapStore')).append(mapEl); }
-function mark(p, label, cat, big, onclick, title, cls = '') {
+function mark(p, label, cat, big, onclick, title, cls = '', ids = []) {
   const el = h('div', { class: `pin ${big ? 'big' : cls}`, style: catColor(cat), title }, label);
   if (onclick) el.onclick = e => { e.stopPropagation(); onclick(); };
-  marks.push(new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
+  const m = new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map); m.ids = ids; marks.push(m);
 }
 function drawMap() {
   if (!map) return;
@@ -123,12 +123,13 @@ function drawPins() {
   const t = curTrip(); if (!t || !mapEl.offsetWidth) return;
   for (const { ps } of pinGroups(places(t, day).filter(x => hasLoc(x.i)))) {
     const { i, no } = ps[0];
-    if (ps.length === 1) { mark(i, String(no), i.cat, i.id === focusId, add ? null : () => focusPlace(i), i.name); continue; }
+    if (ps.length === 1) { mark(i, String(no), i.cat, i.id === focusId, add ? null : () => focusPlace(i), i.name, '', [i.id]); continue; }
     const at = k => ps.reduce((a, p) => a + p.i[k], 0) / ps.length;
-    mark({ lat: at('lat'), lng: at('lng') }, groupLabel(ps.map(p => p.no)), i.cat, false, add ? null : () => openGroup(ps), ps.map(p => p.i.name).join(', '), ps.some(p => p.i.id === focusId) ? 'many on' : 'many');
+    mark({ lat: at('lat'), lng: at('lng') }, groupLabel(ps.map(p => p.no)), i.cat, false, add ? null : () => openGroup(ps), ps.map(p => p.i.name).join(', '), ps.some(p => p.i.id === focusId) ? 'many on' : 'many', ps.map(p => p.i.id));
   }
+  drawPop(t);
   if (!add) return;
-  for (const r of add.results) mark(r, svg(CATS[r.cat][2]), r.cat, add.sel.includes(r), () => toggle(r), r.name);
+  for (const r of add.results) mark(r, svg(CATS[r.cat][2]), r.cat, add.sel.includes(r), () => toggle(r), r.name, '', [r]);
   for (const r of add.sel) if (!add.results.includes(r)) mark(r, svg(CATS[r.cat][2]), r.cat, true, null, r.name);
   if (add.mode === 'mine' && add.pt) mark(add.pt, '', add.cat, true);
 }
@@ -149,10 +150,10 @@ function fitMap() {
     return;
   }
   const la = pts.map(p => p.lat), lo = pts.map(p => p.lng);
-  map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: wide.matches ? { top: 100, bottom: 60, left: 60, right: 60 } : Math.min(60, mapEl.offsetHeight / 5), maxZoom: 15, duration: 0 });
+  map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: wide.matches ? 70 : Math.min(60, mapEl.offsetHeight / 5), maxZoom: 15, duration: 0 });
 }
 function focusPlace(i) {
-  focusId = i.id; drawMap();
+  focusId = i.id; if (wide.matches) popId = i.id; drawMap();
   const c = document.querySelector(`[data-pc="${i.id}"]`) || document.querySelector(`[data-it="${i.id}"]`);
   c?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
 }
@@ -197,7 +198,7 @@ function render() {
   later = false;
   const t = curTrip(); if (t && day >= dayCount(t)) day = 0;
   if (t) connect(t);
-  document.body.classList.toggle('withmap', !!t);
+  document.body.classList.toggle('withmap', !!t && !EXTRA_SCREENS[r]); document.body.dataset.screen = SCREENS[r] ? r : 'home'; drawTop(t);
   $('#mapStore').append(mapEl);
   const [kids, host] = (SCREENS[r] || SCREENS.home)(t);
   $('#panel').replaceChildren(...kids.filter(Boolean)); $('#panel').dataset.key = route.join('/');
@@ -210,9 +211,9 @@ function render() {
 wide.onchange = render;
 const bar = (parent, ...rest) => h('div', { class: 'bar' }, parent != null && icon('back', '뒤로', () => back(parent)), ...rest);
 const dayChips = (t, pick) => [...Array(dayCount(t)).keys()].map(d => h('button', { 'aria-pressed': String(d === day), onclick: () => pick(d) }, 'day' + (d + 1)));
-function sideDays(t) { $('#sideDays').hidden = !t || !!add; if (t) $('#sideDays').replaceChildren(...dayChips(t, jump)); }
+function sideDays(t) { const e = $('#sideDays'); e.hidden = !wide.matches || !t || !!add || !!EXTRA_SCREENS[route[0]]; if (!e.hidden) { e.replaceChildren(...railDays(t)); const a = e.querySelector('[aria-pressed=true]'); if (a.offsetTop < e.scrollTop || a.offsetTop + a.offsetHeight > e.scrollTop + e.clientHeight) e.scrollTop = a.offsetTop - 80; } }
 function jump(d) {
-  day = d; focusId = null; const s = $('.scroll'), sec = document.querySelector(`[data-day="${d}"]`);
+  day = d; focusId = null; const s = $('.scroll'), sec = document.querySelector(`[data-day="${d}"],[data-head="${d}"]`);
   if (s && sec) { hold = Date.now() + 700; s.scrollTo({ top: sec.offsetTop - ($('.strip')?.offsetHeight || 0), behavior: 'smooth' }); }
   sideDays(curTrip()); drawMap();
 }
@@ -237,11 +238,11 @@ const SCREENS = {
     const up = state.trips.filter(t => end(t) >= now).sort((a, b) => a.start < b.start ? -1 : 1), past = state.trips.filter(t => end(t) < now).sort((a, b) => a.start < b.start ? 1 : -1);
     const row = t => { const n = Math.round((Date.parse(t.start) - Date.parse(now)) / 864e5);
       return h('button', { class: 'trip', onclick: () => go('trip/' + t.id) }, ava(t.name), h('span', { class: 't' }, h('b', {}, t.name), h('small', {}, `${period(t.start, t.days)} · 장소 ${live(t).filter(isPlace).length}곳`)), end(t) >= now && h('span', { class: 'dday' }, n > 0 ? 'D-' + n : '여행 중')); };
-    return [[h('div', { class: 'scroll' }, h('div', { class: 'wrap home' }, installCard(), up.map(nowCard), h('h1', {}, '어디로 떠나시나요?'),
-      h('button', { class: 'where', onclick: () => { draft = { cities: [] }; go('city'); } }, '도시를 골라 여행 일정 만들기', svg(ICON.search)),
-      h('h2', {}, '다가오는 여행'), up.length ? up.map(row) : h('div', { class: 'none' }, '아직 등록한 여행이 없어요.'),
-      past.length ? [h('h2', {}, '지난 여행'), past.map(row)] : null,
-      h('div', { style: 'margin-top:28px' }, h('div', { class: 'pills' }, h('button', { class: 'pill', onclick: importSheet }, '일행에게 받은 일정 열기'), h('button', { class: 'pill', onclick: () => back('example') }, '5일 예시 여행 보기')))))]];
+    return [[h('div', { class: 'scroll' }, h('div', { class: 'wrap home' }, installCard(), h('div', { class: 'hero' }, up.map(nowCard), h('div', { class: 'start' }, h('h1', {}, '어디로 떠나시나요?'),
+      h('button', { class: 'where', onclick: () => { draft = { cities: [] }; go('city'); } }, '도시를 골라 여행 일정 만들기', svg(ICON.search)))),
+      h('h2', {}, '다가오는 여행'), up.length ? h('div', { class: 'trips' }, up.map(row)) : h('div', { class: 'none' }, '아직 등록한 여행이 없어요.'),
+      past.length ? [h('h2', {}, '지난 여행'), h('div', { class: 'trips' }, past.map(row))] : null,
+      h('div', { class: 'mob', style: 'margin-top:28px' }, h('div', { class: 'pills' }, h('button', { class: 'pill', onclick: importSheet }, '일행에게 받은 일정 열기'), h('button', { class: 'pill', onclick: () => back('example') }, '5일 예시 여행 보기')))))]];
   },
   city() {
     draft ||= { cities: [] };
@@ -271,7 +272,7 @@ const SCREENS = {
     }
     input.oninput = () => { found = []; draw(); }; input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) look(); };
     draw();
-    return [[h('div', { class: 'wrap' }, bar('', input, icon('search', '검색', look))), tabs, chips, box, h('div', { class: 'foot wrap' }, cta)]];
+    return [[h('div', { class: 'wrap find' }, bar('', input, icon('search', '검색', look))), tabs, chips, box, h('div', { class: 'foot wrap' }, cta)]];
   },
   dates() {
     const box = h('div', { class: 'scroll' }), cta = h('button', { class: 'cta' }), now = today();
@@ -279,8 +280,8 @@ const SCREENS = {
     const first = dt((draft.edit && a < now ? a : now).slice(0, 7) + '-01'), cells = [];
     const months = [...Array(18).keys()].map(m => {
       const f = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + m, 1)), n = new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + 1, 0)).getUTCDate();
-      return [h('h3', {}, `${f.getUTCFullYear()}년 ${f.getUTCMonth() + 1}월`), h('div', { class: 'month' }, [...Array(f.getUTCDay())].map(() => h('span')), [...Array(n).keys()].map(k => {
-        const s = iso(new Date(+f + k * 864e5)), e = h('button', { disabled: s < now && !draft.edit, 'data-d': s, 'aria-label': `${f.getUTCMonth() + 1}월 ${k + 1}일`, onclick: () => { if (!a || b || s < a) { a = s; b = null; } else b = s; draw(); } }, String(k + 1)); cells.push(e); return e; }))];
+      return h('div', {}, h('h3', {}, `${f.getUTCFullYear()}년 ${f.getUTCMonth() + 1}월`), h('div', { class: 'week pcw' }, [...'일월화수목금토'].map(x => h('span', {}, x))), h('div', { class: 'month' }, [...Array(f.getUTCDay())].map(() => h('span')), [...Array(n).keys()].map(k => {
+        const s = iso(new Date(+f + k * 864e5)), e = h('button', { disabled: s < now && !draft.edit, 'data-d': s, 'aria-label': `${f.getUTCMonth() + 1}월 ${k + 1}일`, onclick: () => { if (!a || b || s < a) { a = s; b = null; } else b = s; draw(); } }, String(k + 1)); cells.push(e); return e; })));
     });
     const count = () => Math.round((Date.parse(b || a) - Date.parse(a)) / 864e5) + 1;
     function draw() {
@@ -297,7 +298,7 @@ const SCREENS = {
       const c = draft.cities, t = { id: uid(), name: (c.length > 3 ? c.slice(0, 3).map(x => x.name).join(', ') + ' 외' : c.map(x => x.name).join(', ')).slice(0, 56) + ' 여행', start: a, days, cities: c, items: [], u: Date.now() };
       state.trips.push(t); draft = null; persist(); back('trip/' + t.id);
     };
-    draw(); box.append(h('div', { class: 'wrap cal' }, months.flat()));
+    draw(); box.append(h('div', { class: 'wrap cal' }, months));
     return [[h('div', { class: 'wrap' }, bar(draft.edit ? 'trip/' + draft.edit : 'city')), h('div', { class: 'lead wrap', style: 'padding:0 20px;margin:0 auto 14px' }, '여행일정 등록', h('small', {}, '출발일과 도착일을 차례로 눌러 주세요.')),
       h('div', { class: 'week wrap' }, [...'일월화수목금토'].map(x => h('span', {}, x))), box, h('div', { class: 'foot wrap' }, cta)]];
   },
@@ -312,15 +313,15 @@ const SCREENS = {
         no++;
         if (prev && hasLoc(prev) && hasLoc(i)) out.push(h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기', 'aria-label': `${prev.name}에서 ${i.name}까지 직선 ${dist(prev, i)}, 길찾기` }, dist(prev, i)));
         prev = i;
-        out.push(h('div', { class: cls, 'data-it': i.id }, h('span', { class: 'no', style: catColor(i.cat) }, String(no)),
-          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => placeSheet(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, i.memo))));
+        out.push(h('div', { class: cls, 'data-it': i.id, ...glow(i.id) }, h('span', { class: 'no', style: catColor(i.cat) }, String(no)),
+          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => openPlace(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, i.memo))));
       });
       return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('button', { class: 'd', onclick: () => daySheet(t, jump), 'aria-label': `day ${d + 1}, 다른 날짜로 이동` }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘'), svg(ICON.down)), list.length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집')),
         out, h('div', { class: 'two' }, h('button', { onclick: () => go(`add/${t.id}/${d}`) }, '장소 추가'), h('button', { onclick: () => memoSheet(d) }, '메모 추가')));
     });
     return [[bar('', h('span', { class: 't' }), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => tripSheet(t))),
       h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, h('h1', {}, t.name, ' ', h('button', { onclick: () => tripSheet(t) }, '편집')), h('p', {}, period(t.start, t.days)), t.room && syncOn() && h('p', { id: 'syncState', role: 'status', 'data-s': conns.get(t.id)?.state || 'wait' }, STATES[conns.get(t.id)?.state || 'wait']),
-        h('div', { class: 'pills' }, h('button', { class: 'pill blue', onclick: shareSheet }, '+ 일행과 함께 일정짜기'), extraPills(t))),
+        h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ 일행과 함께 일정짜기'), extraPills(t))),
         h('div', { class: 'strip' }, host, h('button', { class: 'open', 'aria-label': '지도 크게 보기', onclick: () => go('map/' + t.id) })), secs, h('div', { style: 'height:30vh' }))], host];
   },
   map(t) {
@@ -333,7 +334,7 @@ const SCREENS = {
         hasLoc(i) && wayBtn(t, i, 'round', svg(ICON.route)))) : h('button', { class: 'cta gray', onclick: () => go(`add/${t.id}/${day}`) }, `day${day + 1} 장소 추가`))], host];
   },
   edit(t) {
-    const box = h('div', { class: 'scroll' }), foot = h('div', { class: 'foot duo' });
+    const box = h('div', { class: 'scroll', style: 'position:relative' }), foot = h('div', { class: 'foot duo' });
     const row = i => { const e = h('div', { class: 'er', 'data-id': i.id }, h('input', { type: 'checkbox', checked: picked.has(i.id), 'aria-label': `${i.cat === 'memo' ? '메모' : i.name} 선택`, onchange: v => { v.target.checked ? picked.add(i.id) : picked.delete(i.id); bottom(); } }),
       h('span', { class: 't' }, h('b', {}, i.cat === 'memo' ? '메모' : i.name), h('small', {}, i.cat === 'memo' ? i.memo.slice(0, 40) : i.cat === 'flight' ? '항공편' : CATS[i.cat][0])), h('button', { class: 'grip', 'aria-label': `${i.name || '메모'} 순서 변경, 위아래 화살표 키 사용` }, svg(ICON.grip)));
       dragRow(e, box, commit); return e; };
@@ -362,7 +363,7 @@ const SCREENS = {
       h('div', { class: 'chips' }, chip('eat', '맛집'), chip('see', '관광'), chip('stay', '숙소'), chip('shop', '쇼핑'), chip('mine', '나만의 장소')),
       h('div', { class: 'scroll' }, h('div', { class: 'list' }, add.mode === 'mine' ? mineForm() : [add.msg && h('div', { class: 'none' }, add.msg),
         !add.msg && !add.results.length && h('div', { class: 'none' }, '이름으로 검색하거나, 위 버튼으로 지도에 보이는 곳 주변을 찾아보세요. 구글 지도의 긴 주소를 붙여넣어도 됩니다.'),
-        add.results.map(r => h('div', { class: 'row' }, h('span', { class: 'thumb', style: catColor(r.cat) }, svg(CATS[r.cat][2])), h('span', { class: 't' }, h('b', {}, r.name), h('small', {}, `${CATS[r.cat][0]}${r.addr ? ' · ' + r.addr : ''}`)),
+        add.results.map(r => h('div', { class: 'row', ...glow(r) }, h('span', { class: 'thumb', style: catColor(r.cat) }, svg(CATS[r.cat][2])), h('span', { class: 't' }, h('b', {}, r.name), h('small', {}, `${CATS[r.cat][0]}${r.addr ? ' · ' + r.addr : ''}`)),
           h('button', { class: 'pill sm' + (add.sel.includes(r) ? ' on' : ''), 'aria-label': `${r.name} ${add.sel.includes(r) ? '선택 취소' : '선택'}`, onclick: () => toggle(r) }, add.sel.includes(r) ? '취소' : '선택')))])),
       add.sel.length > 0 && h('div', { class: 'picked' }, add.sel.map(r => h('button', { 'aria-label': `${r.name} 빼기`, onclick: () => toggle(r) }, r.name + ' ×'))),
       h('div', { class: 'foot' }, h('button', { class: 'cta', disabled: !add.sel.length, onclick: () => {

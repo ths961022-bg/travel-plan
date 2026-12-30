@@ -21,9 +21,9 @@ const unread = t => { const r = read('travel-read', {})[t.id] || 0; return ex(t,
 function extraPills(t) {
   const c = ex(t, 'check'), n = unread(t), sum = ex(t, 'cost').reduce((a, i) => a + i.amt * i.rate, 0);
   return [h('button', { class: 'pill', onclick: () => flightSheet(day) }, '+ 항공편'), h('button', { class: 'pill', onclick: () => go(`add/${t.id}/${day}/stay`) }, '+ 숙소'),
-    h('button', { class: 'pill', onclick: () => go('check/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '')),
-    h('button', { class: 'pill', onclick: () => go('cost/' + t.id) }, '가계부' + (sum ? ' ' + won(sum) : '')),
-    h('button', { class: 'pill', onclick: () => go('talk/' + t.id) }, '일행톡', n > 0 && h('span', { class: 'badge', 'aria-label': `새 메시지 ${n}개` }, String(n)))];
+    h('button', { class: 'pill mob', onclick: () => go('check/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '')),
+    h('button', { class: 'pill mob', onclick: () => go('cost/' + t.id) }, '가계부' + (sum ? ' ' + won(sum) : '')),
+    h('button', { class: 'pill mob', onclick: () => go('talk/' + t.id) }, '일행톡', n > 0 && h('span', { class: 'badge', 'aria-label': `새 메시지 ${n}개` }, String(n)))];
 }
 /* 항공편 */
 /* 가계부 */
@@ -80,10 +80,10 @@ const EXTRA_SCREENS = {
     const list = ex(t, 'cost'), sum = list.reduce((a, i) => a + i.amt * i.rate, 0), s = settle(t), by = {}; list.forEach(i => by[i.type] = (by[i.type] || 0) + i.amt * i.rate);
     const nameOf = id => s.ms.find(m => m.id === id)?.name || '알 수 없음';
     return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '가계부')), h('button', { class: 'pill sm', onclick: () => withMe(memberSheet) }, '일행')), h('div', { class: 'scroll' }, h('div', { class: 'list', id: 'live' },
-      h('p', { class: 'cnt' }, '총 지출'), h('div', { class: 'sum' }, won(sum)), h('p', { class: 'cnt' }, Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${COST[k]} ${won(v)}`).join(' · ')),
-      s.ms.length > 1 && list.length > 0 && [h('h3', {}, '정산'), s.out.length ? s.out.map(o => h('div', { class: 'pay' }, h('span', {}, `${o.from} → ${o.to}`), h('b', {}, won(o.v)))) : h('p', { class: 'cnt' }, '주고받을 돈이 없어요.'), s.ms.map(m => h('p', { class: 'cnt' }, `${m.name}: 낸 돈 ${won(s.paid[m.id] || 0)}, 쓴 돈 ${won(s.owe[m.id] || 0)}`)), s.skip > 0 && h('p', { class: 'cnt' }, `낸 사람이나 함께 쓴 사람이 없는 지출 ${s.skip}건은 정산에서 뺐어요.`)],
+      h('div', { class: 'side' }, h('p', { class: 'cnt' }, '총 지출'), h('div', { class: 'sum' }, won(sum)), h('p', { class: 'cnt' }, Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${COST[k]} ${won(v)}`).join(' · ')),
+      s.ms.length > 1 && list.length > 0 && [h('h3', {}, '정산'), s.out.length ? s.out.map(o => h('div', { class: 'pay' }, h('span', {}, `${o.from} → ${o.to}`), h('b', {}, won(o.v)))) : h('p', { class: 'cnt' }, '주고받을 돈이 없어요.'), s.ms.map(m => h('p', { class: 'cnt' }, `${m.name}: 낸 돈 ${won(s.paid[m.id] || 0)}, 쓴 돈 ${won(s.owe[m.id] || 0)}`)), s.skip > 0 && h('p', { class: 'cnt' }, `낸 사람이나 함께 쓴 사람이 없는 지출 ${s.skip}건은 정산에서 뺐어요.`)]), h('div', { class: 'main' },
       [-1, ...Array(Math.max(dayCount(t), ...list.map(i => i.day + 1))).keys()].map(d => { const l = list.filter(i => i.day === d).sort((a, b) => a.id < b.id ? -1 : 1); return l.length ? [h('h3', {}, d < 0 ? '여행 준비' : `day ${d + 1} ${md(dt(t.start, d))}`), l.map(i => h('button', { class: 'row wide', onclick: () => costSheet(i) }, h('span', { class: 't' }, h('b', {}, i.name), h('small', {}, `${COST[i.type]} · ${nameOf(i.payer)} 결제 · ${i.who.length}명`)), h('span', { class: 'amt' }, h('b', {}, won(i.amt * i.rate)), i.cur !== 'KRW' && h('small', {}, `${i.amt.toLocaleString('ko-KR')} ${i.cur}`))))] : null; }),
-      !list.length && h('div', { class: 'none' }, '지출을 넣으면 합계와 일행별 정산이 나와요.'), h('p', { class: 'src' }, h('a', { href: 'https://www.exchangerate-api.com', target: '_blank', rel: 'noopener' }, 'Rates By Exchange Rate API')))),
+      !list.length && h('div', { class: 'none' }, '지출을 넣으면 합계와 일행별 정산이 나와요.'), h('p', { class: 'src' }, h('a', { href: 'https://www.exchangerate-api.com', target: '_blank', rel: 'noopener' }, 'Rates By Exchange Rate API'))))),
       h('div', { class: 'foot' }, h('button', { class: 'cta', onclick: () => withMe(() => costSheet()) }, '지출 추가'))]];
   },
   talk(t) {
@@ -100,6 +100,7 @@ const EXTRA_SCREENS = {
 };
 // 글을 쓰는 중에도 입력칸은 그대로 두고 목록만 바꾼다.
 function swapLive() {
+  drawTop(curTrip());
   const cur = $('#live'); if (!cur || !EXTRA_SCREENS[route[0]]) return render();
   const box = h('div', {}, EXTRA_SCREENS[route[0]](curTrip())[0]), s = $('.scroll'), end = s.scrollHeight - s.scrollTop - s.clientHeight < 80;
   cur.replaceWith(box.querySelector('#live')); if (route[0] === 'talk' && end) s.scrollTop = s.scrollHeight;
