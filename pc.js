@@ -5,12 +5,13 @@ const total = t => ex(t, 'cost').reduce((a, i) => a + i.amt * i.rate, 0);
 function drawTop(t) {
   const top = $('#top'); top.hidden = !wide.matches; if (top.hidden) return;
   const cur = ['edit', 'add', 'map'].includes(route[0]) ? 'trip' : route[0];
+  if (route[0] === 'view') return top.replaceChildren(homeBtn(), ...(t ? [h('b', { class: 'vname' }, t.name), h('span', { class: 'when' }, period(t.start, dayCount(t)))] : []), h('span', { class: 'gap' }));
   top.replaceChildren(homeBtn(),
     ...(t ? [h('select', { class: 'tpick', 'aria-label': '다른 여행으로 이동', onchange: e => go('trip/' + e.target.value) }, [...state.trips].sort((a, b) => a.start < b.start ? 1 : -1).map(x => h('option', { value: x.id, selected: x.id === t.id }, x.name))),
       h('span', { class: 'when' }, period(t.start, t.days)),
       h('nav', {}, TABS.map(([r, name]) => h('button', { 'aria-current': r === cur ? 'page' : 'false', onclick: () => go(r + '/' + t.id) }, name))),
       h('span', { class: 'gap' }), h('button', { class: 'btn', onclick: () => tripSheet(curTrip()) }, '여행 편집'), h('button', { class: 'btn main', onclick: shareSheet }, 'Together')]
-      : [h('span', { class: 'gap' }), linkBtn('btn'), h('button', { class: 'btn', onclick: importSheet }, '받은 일정 열기'), h('button', { class: 'btn', onclick: () => back('example') }, '예시 여행 보기'), h('button', { class: 'btn main', onclick: () => { draft = { cities: [] }; go('city'); } }, '새 여행')]));
+      : [h('span', { class: 'gap' }), !(loginOn() && signed()) && linkBtn('btn'), h('button', { class: 'btn', onclick: importSheet }, '받은 일정 열기'), h('button', { class: 'btn main', onclick: () => { draft = { cities: [] }; go('city'); } }, '새 여행'), loginOn() && signed() && accountBtn('btn')].filter(Boolean)));
 }
 
 /* 일정판: 날짜마다 한 칸, 끌어서 순서와 날짜를 바꾼다. */

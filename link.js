@@ -1,9 +1,9 @@
 'use strict';
 /* 내 기기 연결. 한 번 연결한 기기끼리 여행 목록과 내용을 모두 맞춘다.
    기기끼리만 아는 방(hub)에 여행마다 {room: 그 여행의 공유 열쇠, del}을 암호화해 두고, 여행 내용은 sync.js의 여행별 방으로 주고받는다. */
-const LINK_KEY = 'travel-link', SITE = 'https://ths961022-bg.github.io/travel-plan/', SELF = newSecret(), SECRET = /^[\w-]{22}$/;
+const LINK_KEY = 'travel-link', SITE = 'https://ths961022-bg.github.io/travel-plan/', SELF = newSecret(), SECRET = /^[\w-]{22}$/, ROOM = /^~?[\w-]{22}$/;
 const QR = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'];
-const readLink = () => { try { const l = JSON.parse(localStorage.getItem(LINK_KEY)); return SECRET.test(l?.s) ? { s: l.s, ok: !!l.ok, e: l.e || {} } : null; } catch { return null; } };
+const readLink = () => { try { const l = JSON.parse(localStorage.getItem(LINK_KEY)); return SECRET.test(l?.s) ? { s: l.s, ok: !!l.ok, e: l.e || {}, ...(l.acc ? { acc: 1 } : {}), ...(Array.isArray(l.solo) ? { solo: l.solo } : {}) } : null; } catch { return null; } };
 let L = readLink(), hub = null, pingAt = 0; // L: { s: 연결 열쇠, ok: 서버 목록을 받은 적 있음, e: { 여행 id: { u, room, del } } }
 const linked = () => !!L && syncOn(), tripOf = id => state.trips.find(t => t.id === id);
 const saveLink = () => { try { L ? localStorage.setItem(LINK_KEY, JSON.stringify(L)) : localStorage.removeItem(LINK_KEY); } catch { toast('저장 공간이 부족해 연결 정보를 저장하지 못했어요'); } };
@@ -16,7 +16,7 @@ function hubDrop(id) { if (!linked() || !L.e[id]) return; L.e[id] = { ...L.e[id]
 function hubFix() {
   if (!linked() || !L.ok) return;
   for (const t of [...state.trips]) {
-    const e = L.e[t.id];
+    const e = L.e[t.id]; if (solo(t.id)) { if (!e || e.del) continue; L.solo = L.solo.filter(x => x !== t.id); saveLink(); } // 이 기기에만 두기로 한 여행은 올리지 않는다
     if (!e) { hubSet(t); syncSoon(t.id); }
     else if (e.del) { disconnect(t.id); state.trips = state.trips.filter(x => x.id !== t.id); }
     else if (e.room !== t.room) { t.room = e.room; disconnect(t.id); if (curTrip() === t) connect(t); else syncSoon(t.id); }
@@ -33,19 +33,19 @@ async function syncSoon(...ids) {
 }
 async function syncOne(id) {
   const room = tripOf(id)?.room; if (!room || conns.has(id)) return;
-  const c = { tid: id, secret: room, synced: {}, fails: 0, once: true, ...await roomOf(room) }, r = await fetch(c.url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) return;
+  const c = { tid: id, secret: room, synced: {}, fails: 0, once: true, ...await roomOf(room) }, r = await fetch(c.team ? await withAuth(c.url) : c.url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) { if (c.team) checkLost(id); return; }
   const data = await r.json(); if (conns.has(id) || tripOf(id)?.room !== room) return;
-  await apply(c, '/', data); await push(c);
+  await apply(c, '/', data); await push(c); if (c.team && !crews[id]) crewSoon(tripOf(id)); const t = tripOf(id); return !!t && settled(c, t);
 }
 const loading = new Set(), missed = {};
 async function loadTrip(id) {
   if (loading.has(id)) return; loading.add(id); const key = L.s, room = L.e[id].room; let t;
   try {
-    const { url, key: k } = await roomOf(room), r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw 0; t = await openRecords(k, await r.json()); if (t.id !== id) throw 0;
+    const { url, key: k, team } = await roomOf(room), r = await fetch(team ? await withAuth(url) : url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) { if (team) checkLost(id); throw 0; } t = await openRecords(k, await r.json()); if (t.id !== id) throw 0;
   } catch { t = null; }
   loading.delete(id); const e = L?.s === key && L.e[id]; if (!e || e.del || tripOf(id)) return;
   if (!t || e.room !== room) { missed[id] = (missed[id] || 0) + 1; setTimeout(() => { if (L?.e[id] && !L.e[id].del && !tripOf(id)) loadTrip(id); }, Math.min(3e5, 2000 * 2 ** missed[id])); return; } // 아직 내용이 올라오지 않았으면 다시 받는다
-  delete missed[id]; t.room = room; state.trips.push(t); persist(); hubRender();
+  delete missed[id]; t.room = room; state.trips.push(t); persist(); hubRender(); if (isTeam(t)) crewSoon(t);
 }
 function hubRender() { if (ROUTES.includes(route[0]) && !curTrip()) { if (sheet.open) sheet.close(); back(''); toast('다른 기기에서 삭제한 여행이에요'); } else if (route[0] === 'home') remoteRender({ id: '' }); }
 
@@ -67,9 +67,9 @@ async function hubApply(c, full, recs) {
   const ids = () => state.trips.map(t => t.id).sort().join(), before = ids(); let changed = full && !L.ok;
   for (const [k, u, o] of got) {
     if (k === '_ping') { pingAt = Math.max(pingAt, u); if (!full && o.by !== SELF && typeof o.id === 'string') { if (tripOf(o.id)) syncSoon(o.id); else if (L.e[o.id] && !L.e[o.id].del) loadTrip(o.id); } continue; }
-    if (!/^[a-z0-9]{1,40}$/.test(k) || !SECRET.test(o?.room)) continue;
+    if (!/^[a-z0-9]{1,40}$/.test(k) || !ROOM.test(o?.room)) continue;
     c.synced[k] = Math.max(c.synced[k] || 0, u); const mine = L.e[k], e = { u, room: o.room, ...(o.del ? { del: 1 } : {}) };
-    if (!mine && e.del && tripOf(k)) { L.e[k] = e; hubSet(tripOf(k)); changed = true; } // 처음 연결하는 기기에 있던 여행은 지우지 않는다
+    if (!mine && e.del && tripOf(k) && !solo(k)) { L.e[k] = e; hubSet(tripOf(k)); changed = true; } // 처음 연결하는 기기에 있던 여행은 지우지 않는다
     else if (!mine || u > mine.u || u === mine.u && JSON.stringify(e) !== JSON.stringify(mine)) { L.e[k] = e; changed = true; }
   }
   c.ready = true; hubState(c, 'on');
@@ -94,7 +94,7 @@ const LINK_STATES = { wait: '연결하는 중…', on: '연결됨. 바꾼 내용
 function hubState(c, s) { c.state = s; const e = $('#linkState'); if (e) { e.textContent = LINK_STATES[s]; e.dataset.s = s; } }
 
 /* 화면 */
-const linkBtn = cls => syncOn() && h('button', { class: cls, onclick: linkSheet }, linked() ? '내 기기 연결됨' : '내 기기 연결');
+const linkBtn = cls => loginOn() ? accountBtn(cls) : syncOn() && h('button', { class: cls, onclick: linkSheet }, linked() ? '내 기기 연결됨' : '내 기기 연결');
 const linkSafe = () => h('p', {}, '내용은 암호화해서 공유 서버에 올라가요. 연결 링크를 가진 사람은 내 여행을 모두 보고 고칠 수 있으니, 내 기기에서만 열어 주세요.');
 function startLink(s, first) { L = { s, ok: first, e: {} }; saveLink(); persist(); hubOpen(); if (route[0] === 'home') render(); }
 function linkSheet() {
@@ -119,6 +119,7 @@ function drawQr(el, text) {
   }).catch(() => { el.hidden = true; });
 }
 async function joinLink(s) {
+  if (loginOn()) { if (signed()) return toast('이제 로그인으로 기기를 맞춰요. 다른 기기에서도 같은 계정으로 로그인해 주세요.'); return loginSheet(); }
   if (!syncOn()) return toast('실시간 공유 서버가 설정되지 않아 연결할 수 없어요');
   if (!SECRET.test(s)) return toast('링크가 잘렸을 수 있어요. 다시 복사해 주세요.');
   if (L?.s === s) return toast('이미 연결된 기기예요');

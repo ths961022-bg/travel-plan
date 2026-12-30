@@ -5,9 +5,12 @@ const syncOn = () => /^https?:\/\/./.test(SYNC_URL);
 const b64 = a => { let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const newSecret = () => b64(crypto.getRandomValues(new Uint8Array(16)));
+// ~로 시작하는 열쇠는 로그인한 참여자만 여는 여행이다(account.js).
+const hashId = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join('');
 async function roomOf(secret) {
   const hash = async p => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p + secret)));
-  return { url: `${SYNC_URL.replace(/\/+$/, '')}/rooms/${[...await hash('room:')].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join('')}.json`,
+  const team = secret[0] === '~', id = await hashId('room:' + secret);
+  return { team, url: `${SYNC_URL.replace(/\/+$/, '')}/${team ? `trips/${id}/recs` : 'rooms/' + id}.json`,
     key: await crypto.subtle.importKey('raw', await hash('key:'), 'AES-GCM', false, ['encrypt', 'decrypt']) };
 }
 async function seal(key, name, obj) {
@@ -27,12 +30,15 @@ async function connect(t) {
   if (conns.get(t.id) === c) openStream(c);
 }
 function disconnect(id) { const c = conns.get(id); if (c) { c.es?.close(); clearTimeout(c.timer); conns.delete(id); } }
-function openStream(c) {
-  c.es?.close(); c.ready = false; const es = c.es = new EventSource(c.url);
+async function openStream(c, fresh) {
+  c.es?.close(); c.ready = false; let url = c.url;
+  if (c.team) { const n = c.no = (c.no || 0) + 1; try { url = await withAuth(c.url, '', fresh); } catch { return setState(c, 'off'); } if (c.no !== n || conns.get(c.tid) !== c) return; }
+  const es = c.es = new EventSource(url);
   const on = e => { let m; try { m = JSON.parse(e.data); } catch { return; } c.q = c.q.then(() => c.es === es && conns.get(c.tid) === c ? apply(c, m.path, m.data) : 0).catch(() => {}); };
   es.addEventListener('put', on); es.addEventListener('patch', on);
-  es.addEventListener('cancel', () => { es.close(); c.dead = true; setState(c, 'err'); });
-  es.onerror = () => { if (c.es === es) { c.ready = false; setState(c, 'off'); } };
+  es.addEventListener('cancel', () => { es.close(); c.dead = true; setState(c, 'err'); if (c.team) checkLost(c.tid); });
+  if (c.team) es.addEventListener('auth_revoked', () => { es.close(); if (c.es === es) openStream(c, true); }); // 한 시간마다 증표가 끝나면 새로 받아 다시 연다
+  es.onerror = () => { if (c.es === es) { c.ready = false; setState(c, 'off'); if (c.team && es.readyState === 2) checkLost(c.tid); } };
 }
 // 같은 순간에 고쳤다면 서버에 남은 쪽으로 모두 맞춘다.
 const flat = x => JSON.stringify(Object.entries(x).sort((a, b) => a[0] < b[0] ? -1 : 1));
@@ -56,7 +62,7 @@ async function apply(c, path, data) {
     } catch { /* 형식이 틀린 기록은 버린다 */ }
   }
   c.ready = true; c.fails = 0; setState(c, 'on');
-  if (changed) { persist(); remoteRender(t); } else push(c);
+  if (changed) { persist(); remoteRender(t); viewSoon(t, true); } else push(c);
 }
 async function push(c) {
   if (!c.ready || c.busy) { c.again = c.busy; return; }
@@ -66,8 +72,8 @@ async function push(c) {
   c.busy = true; let retry = 0;
   try {
     const body = {}; for (const [k, o] of list) body[k] = { u: o.u, d: await seal(c.key, k, o) };
-    const r = await fetch(c.url + '?print=silent', { method: 'PATCH', body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
-    if (r.ok) { c.fails = 0; for (const [k, o] of list) c.synced[k] = Math.max(c.synced[k] || 0, o.u); c.again = true; setState(c, 'on'); hubPing(c.tid); }
+    const r = await fetch(c.team ? await withAuth(c.url, 'print=silent') : c.url + '?print=silent', { method: 'PATCH', body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    if (r.ok) { c.fails = 0; for (const [k, o] of list) c.synced[k] = Math.max(c.synced[k] || 0, o.u); c.again = true; setState(c, 'on'); hubPing(c.tid); viewSoon(t); }
     else { c.fails++; retry = 1500 * c.fails; if (c.fails > 3) setState(c, 'err'); } // 거의 동시에 고친 경우: 더 새 기록을 받은 뒤 다시 보낸다.
   } catch { setState(c, 'off'); retry = 5000; }
   c.busy = false;
@@ -79,7 +85,7 @@ const pushAll = () => conns.forEach(c => push(c));
 const STATES = { wait: '실시간 연결 중…', get on() { return linked() ? '실시간 연동 중' : '실시간 공유 중'; }, off: '연결이 끊겼어요. 바꾼 내용은 연결되면 전달돼요', err: '실시간 서버에 연결하지 못했어요. 서버 설정을 확인하세요' };
 function setState(c, s) { c.state = s; const e = $('#syncState'); if (e && route[1] === c.tid) { e.textContent = STATES[s]; e.dataset.s = s; } }
 let hiddenAt = 0;
-function revive(force) { conns.forEach(c => { if (c.url && !c.dead && (force || c.es?.readyState === 2)) openStream(c); }); }
+function revive(force) { conns.forEach(c => { if (c.url && !c.dead && (force || !c.es || c.es.readyState === 2)) openStream(c); }); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else revive(Date.now() - hiddenAt > 20000); }); // 휴대폰이 잠들었다 깨면 다시 연결한다.
 addEventListener('online', () => revive(true)); setInterval(() => revive(false), 10000);
 

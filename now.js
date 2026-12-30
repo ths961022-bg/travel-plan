@@ -51,7 +51,7 @@ function installCard() {
   if (!onIphone || installed() || localStorage.getItem('travel-install-seen')) return null;
   const e = h('div', { class: 'inst' }, h('button', { class: 'ico', 'aria-label': '설치 안내 닫기', onclick: () => { localStorage.setItem('travel-install-seen', '1'); e.remove(); } }, '×'), h('b', {}, '아이폰에 앱처럼 설치하기'),
     h('ol', {}, h('li', {}, '이 주소를 사파리로 여세요.'), h('li', {}, '공유 버튼(네모에 위쪽 화살표)을 누르세요. 안 보이면 ··· 버튼 안에 있어요.'), h('li', {}, '[홈 화면에 추가]를 누르세요.')),
-    h('p', {}, '설치한 앱과 사파리는 일정을 따로 저장해요. 설치한 뒤에는 홈 화면 아이콘으로 열고, 이미 만든 일정은 공유 링크로 옮겨 주세요.'));
+    h('p', {}, '설치한 앱과 사파리는 일정을 따로 저장해요. 설치한 뒤에는 홈 화면 아이콘으로 열고, ' + (loginOn() ? '같은 계정으로 로그인하면 똑같이 보여요.' : '이미 만든 일정은 공유 링크로 옮겨 주세요.')));
   return e;
 }
 

@@ -39,7 +39,7 @@ function clean(t) {
   const geo = o => Number.isFinite(o.lat) && Number.isFinite(o.lng) && Math.abs(o.lat) <= 90 && Math.abs(o.lng) <= 180;
   if (!t || typeof t !== 'object' || !/^[a-z0-9]{1,40}$/.test(t.id) || !Array.isArray(t.items) || !/^\d{4}-\d{2}-\d{2}$/.test(t.start) || isNaN(Date.parse(t.start))) throw new Error('형식 오류');
   const stamp = v => Math.min(num(v), Date.now() + 864e5), id = v => /^[a-z0-9]{1,40}$/.test(v) ? v : '', hm = v => /^\d\d:\d\d$/.test(v) ? v : '', ymd = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)) ? v : '';
-  return { id: t.id, name: str(t.name, 60) || '이름 없는 여행', start: t.start, days: Math.min(60, Math.max(1, Math.trunc(num(t.days)))), u: stamp(t.u), ...(/^[\w-]{22}$/.test(t.room) ? { room: t.room } : {}),
+  return { id: t.id, name: str(t.name, 60) || '이름 없는 여행', start: t.start, days: Math.min(60, Math.max(1, Math.trunc(num(t.days)))), u: stamp(t.u), ...(/^~?[\w-]{22}$/.test(t.room) ? { room: t.room } : {}),
     cities: (Array.isArray(t.cities) ? t.cities : []).slice(0, 20).filter(c => c && geo(c)).map(c => ({ name: str(c.name, 60), lat: c.lat, lng: c.lng })),
     items: t.items.slice(0, 5000).filter(i => i && /^[a-z0-9]{1,40}$/.test(i.id)).map(i => {
       const o = { id: i.id, u: stamp(i.u) }; if (i.del) return { ...o, del: 1 };
@@ -100,7 +100,7 @@ async function startMap() { // 지도를 여는 횟수가 사용량이 되므로
   try {
     await loadGoogle(); mapEl.replaceChildren(); map = new TripMap(mapEl); mapReady = true; map.on('zoom_changed', drawPins);
     map.on('click', e => { const p = { lat: +e.latLng.lat().toFixed(6), lng: +e.latLng.lng().toFixed(6) }; mapPick(p); if (add?.mode === 'mine') { add.pt = p; drawMap(); mineState(); } });
-    drawMap(); const t = curTrip(); if (t) freshen(t); if (route[0] === 'add' && route[3] && !add.mode) nearby(route[3], true);
+    drawMap(); const t = curTrip(); if (t && route[0] !== 'view') freshen(t); if (route[0] === 'add' && route[3] && !add.mode) nearby(route[3], true);
   } catch { mapDown('지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요. 일정은 그대로 볼 수 있어요.'); }
   mapBusy = false;
 }
@@ -168,21 +168,30 @@ $('#mapBox').append(locBtn());
 /* ---------- 화면 이동 ---------- */
 let route = ['home'], day = 0, draft = null, add = null, picked = new Set();
 const go = p => { location.hash = '/' + p; }, back = p => location.replace('#/' + p);
-const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : null;
+const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : route[0] === 'view' ? viewing?.t : null;
 const scrolls = {};
+// 앱을 처음 연 기기에는 예시 여행 카드를 하나 넣어 둔다. 지우면 다시 생기지 않는다.
+function firstExample() {
+  try { if (localStorage.getItem(KEY) || state.trips.length || linked()) return; } catch { return; }
+  state.trips.push(clean(exampleTrip(iso(dt(today(), 14))))); persist();
+}
+const untouched = t => t.id === 'example5days' && t.items.every(i => i.u === t.u); // 손대지 않은 예시
 function onRoute() {
-  if (/^#[trd]=/.test(location.hash)) return fromHash();
+  if (isLoginHash()) return finishLogin();
+  if (/^#[trdjv]=/.test(location.hash)) return fromHash();
   const p = location.hash.replace(/^#\//, '').split('/'), old = route;
   const moved = { prep: 'check', talk: 'trip' }[p[0]]; if (moved) return back(moved + '/' + p[1]); // 예전 주소
   route = p[0] ? p : ['home'];
+  if (route[0] !== 'view') closeView(); else if (viewing?.s !== route[1]) startView(route[1]);
   if ($('#sheet').open) $('#sheet').close();
-  if (route[0] === 'example') {
+  if (route[0] === 'home') firstExample();
+  if (route[0] === 'example') { // 버튼은 없앴고 시험할 때만 쓰는 주소
     const old = state.trips.find(t => t.id === 'example5days');
     if (old) { const have = new Set(old.items.map(i => i.id)); old.items.push(...clean(exampleTrip(old.start)).items.filter(i => !have.has(i.id))); persist(); }
     else { const t = clean(exampleTrip(iso(dt(today(), 14)))); state.trips.push(t); hubSet(t); persist(); }
     return back('trip/example5days');
   }
-  if (route[1] !== old[1]) { const t = curTrip(); day = t ? Math.max(0, todayIdx(t)) : 0; focusId = null; if (t) delete scrolls['trip/' + t.id]; }
+  if (route[1] !== old[1]) { const t = route[0] === 'view' ? null : curTrip(); day = t ? Math.max(0, todayIdx(t)) : 0; focusId = null; if (t) delete scrolls['trip/' + t.id]; }
   if (route[0] === 'add') { day = +route[2] || 0; add = { mode: '', results: [], sel: [], fit: 0, cat: route[3] || 'see', msg: '' }; } else add = null;
   if (route[0] === 'edit') picked = new Set();
   render();
@@ -203,9 +212,9 @@ function render() {
   const [kids, host] = (SCREENS[r] || SCREENS.home)(t);
   const draftText = holdDraft(); $('#panel').replaceChildren(...kids.filter(Boolean)); draftText(); $('#panel').dataset.key = route.join('/');
   hostMap(host); if (t && wide.matches) afterBoard(t); sideDays(t);
-  const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')]; if (to == null && r === 'trip' && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (r === 'trip') n.onscroll = spy; }
-  if (r === 'map') cardSpy(); if (r === 'trip') markDay();
-  if (t && !EXTRA_SCREENS[r]) startMap(); drawMap(); rebase(); if (t) freshen(t);
+  const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')], days = r === 'trip' || r === 'view'; if (to == null && days && t && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (days) n.onscroll = spy; }
+  if ($('.cards')) cardSpy(); if (r === 'trip' || r === 'view') markDay();
+  if (t && !EXTRA_SCREENS[r]) startMap(); drawMap(); rebase(); if (t && r !== 'view') freshen(t);
 }
 wide.onchange = render;
 const bar = (parent, ...rest) => h('div', { class: 'bar' }, parent != null && icon('back', '뒤로', () => back(parent)), ...rest);
@@ -218,7 +227,7 @@ const dayChips = (t, pick) => [...Array(dayCount(t)).keys()].map(d => h('button'
 function dayBar(t) {
   const now = todayIdx(t);
   return h('div', { class: 'dbar' }, h('div', { class: 'days', role: 'group', 'aria-label': '날짜' }, [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('button', { 'data-d': d, 'aria-pressed': String(d === day), onclick: () => jump(d) }, h('b', {}, `day ${d + 1}`), h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('i', { title: '오늘' })); })),
-    live(t).length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집'));
+    route[0] === 'trip' && live(t).length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집'));
 }
 function markDay() {
   const box = $('.dbar .days'); if (!box) return;
@@ -233,7 +242,7 @@ function jump(d) {
 let hold = 0, spyT;
 function spy() {
   clearTimeout(spyT); spyT = setTimeout(() => {
-    if (Date.now() < hold || route[0] !== 'trip') return;
+    if (Date.now() < hold || !['trip', 'view'].includes(route[0]) || !$('.scroll')) return;
     const s = $('.scroll'), y = s.scrollTop + ($('.strip')?.offsetHeight || 0) + 60;
     let d = 0; document.querySelectorAll('[data-day]').forEach(e => { if (e.offsetTop <= y) d = +e.dataset.day; });
     if (s.scrollTop > 0 && s.scrollTop + s.clientHeight >= s.scrollHeight - 2 && !places(curTrip(), d).length) return;
@@ -245,6 +254,7 @@ function spy() {
 const PALETTE = ['#368fff', '#1fc3b1', '#9360f7', '#fd5a63', '#f59a23'];
 const ava = n => h('span', { class: 'ava', style: `--c:${PALETTE[[...n].reduce((a, c) => a + c.codePointAt(0), 0) % 5]}` }, [...n][0]);
 const SCREENS = {
+  view(t) { return viewScreen(t); },
   home() { return homeScreen(); },
   city() {
     draft ||= { cities: [] };
@@ -487,7 +497,7 @@ function memoSheet(d, i) {
     if (x) Object.assign(x, { memo: v, u: tick(x) }); else t.items.push({ id: uid(), cat: 'memo', day: d, order: nextOrder(t, d), name: '메모', time: '', memo: v, u: Date.now() }); sheet.close(); save(); } }, '저장')));
 }
 function dropTrip(t) { // 지운 직후에는 알림의 [되돌리기]로 그대로 살릴 수 있다
-  if (!confirm(`'${t.name}' 여행을 ${linked() ? '연결된 내 기기 모두에서' : '이 기기에서'} 삭제할까요?${t.room && !linked() ? ' 일행의 일정은 그대로 남아요.' : ''}`)) return;
+  if (!confirm(`'${t.name}' 여행을 ${linked() && !solo(t.id) ? me ? '내 계정에서' : '연결된 내 기기 모두에서' : '이 기기에서'} 삭제할까요?${isTeam(t) || t.room && !linked() ? ' 일행의 일정은 그대로 남아요.' : ''}`)) return;
   const old = state.trips.find(x => x.id === t.id); if (!old) return; disconnect(t.id); hubDrop(t.id); state.trips = state.trips.filter(x => x.id !== t.id); persist(); if (sheet.open) sheet.close(); if (route[0] === 'home') render(); else back('');
   toast(`'${t.name.slice(0, 20)}' 삭제했어요`, ['되돌리기', () => { if (!state.trips.some(x => x.id === old.id)) { state.trips.push(old); hubSet(old); persist(); } if (route[0] === 'home') render(); toast('되돌렸어요'); }]);
 }
@@ -508,7 +518,7 @@ async function decode(s) { return clean(JSON.parse(new TextDecoder().decode(awai
 const LOCAL = /^(localhost|127\.|192\.168\.|10\.|$)/.test(location.hostname);
 const localNote = () => LOCAL && h('p', { class: 'err' }, '지금은 인터넷에 올리지 않은 상태라 링크를 눌러서는 열리지 않아요. 앱을 게시한 뒤에 보낸 링크라야 일행이 열 수 있어요.');
 function shareSheet() {
-  const t = curTrip(); if (!syncOn()) return copySheet();
+  const t = curTrip(); if (!syncOn()) return copySheet(); if (loginOn()) return teamSheet();
   const copy = h('button', { class: 'opt', onclick: copySheet }, '지금 일정만 사본으로 보내기');
   if (!t.room) return openSheet(h('h2', {}, 'Together'), h('p', {}, '링크로 들어온 일행과 일정, 체크리스트, 가계부를 실시간으로 함께 써요. 누가 고치면 모두의 화면에 바로 반영됩니다.'), h('p', {}, '내용은 암호화해서 공유 서버에 올라가요. 링크를 가진 사람은 누구나 보고 고칠 수 있으니 일행에게만 보내 주세요.'),
     h('button', { class: 'cta', onclick: () => { curTrip().room = newSecret(); save(); shareSheet(); } }, '실시간 공유 시작'), copy);
@@ -532,8 +542,8 @@ function fileSave(t) { const a = h('a', { href: URL.createObjectURL(new Blob([JS
 function importSheet() {
   const link = h('textarea', { rows: 4, id: 'inLink' }), file = h('input', { type: 'file', accept: '.json,application/json' }), err = h('p', { class: 'err', role: 'alert' });
   openSheet(h('h2', {}, '받은 일정 열기'), h('label', {}, '받은 링크 붙여넣기', link), h('label', {}, '또는 저장한 파일', file), err, h('button', { class: 'cta', onclick: async () => {
-    const m = link.value.replace(/\s+/g, '').match(/#([trd])=([\w-]+)/); if (!m && !file.files[0]) { err.textContent = '일정 링크를 붙여넣거나 파일을 선택하세요.'; return; }
-    if (m?.[1] === 'r') return joinRoom(m[2]); if (m?.[1] === 'd') return joinLink(m[2]);
+    const m = link.value.replace(/\s+/g, '').match(/#([trdjv])=([\w-]+)/); if (!m && !file.files[0]) { err.textContent = '일정 링크를 붙여넣거나 파일을 선택하세요.'; return; }
+    if (m?.[1] === 'j') { sheet.close(); return openInvite(m[2]); } if (m?.[1] === 'v') { sheet.close(); return go('view/' + m[2]); } if (m?.[1] === 'r') return joinRoom(m[2]); if (m?.[1] === 'd') return joinLink(m[2]);
     try { receive(m ? await decode(m[2]) : clean(JSON.parse(await file.files[0].text()))); } catch { err.textContent = '일정을 읽지 못했어요. 링크가 중간에 잘리지 않았는지 확인해 주세요.'; } } }, '열기'));
 }
 function receive(t) {
@@ -544,8 +554,8 @@ function receive(t) {
       persist(); sheet.close(); fitKey = ''; toast(mine ? '일정을 합쳤어요' : '일정을 추가했어요'); if (location.hash === '#/trip/' + t.id) render(); else go('trip/' + t.id); } }, t.room ? '참여하기' : mine ? '합치기' : '추가')));
 }
 async function fromHash() {
-  const m = location.hash.match(/^#([trd])=([\w-]*)/); history.replaceState(null, '', location.pathname); route = ['home']; add = null; render();
-  if (m[1] === 'r') return joinRoom(m[2]); if (m[1] === 'd') return joinLink(m[2]);
+  const m = location.hash.match(/^#([trdjv])=([\w-]*)/); history.replaceState(null, '', location.pathname); route = ['home']; add = null; render();
+  if (m[1] === 'v') return back('view/' + m[2]); if (m[1] === 'j') return openInvite(m[2]); if (m[1] === 'r') return joinRoom(m[2]); if (m[1] === 'd') return joinLink(m[2]);
   try { receive(await decode(m[2])); } catch { toast('일정 링크를 읽지 못했어요. 링크가 잘렸을 수 있습니다.'); }
 }
 sheet.addEventListener('close', () => setTimeout(() => { if (later && !sheet.open) render(); }));
