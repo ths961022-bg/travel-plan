@@ -1,0 +1,5 @@
+# 여행일정
+
+일정, 지도, 일행 공유를 위한 개인용 여행 웹앱입니다. 일정은 각자의 기기에 저장되며 이 저장소에는 올라오지 않습니다.
+
+지도와 장소 검색은 OpenStreetMap 자료(OpenFreeMap, Nominatim), 환율은 Exchange Rate API를 사용합니다.
