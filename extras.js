@@ -58,15 +58,12 @@ function checkLive(t) {
     list.map(i => h('div', { class: 'ck' + (i.done ? ' done' : '') }, h('label', {}, h('input', { type: 'checkbox', checked: i.done, onchange: e => { putItem(curTrip(), i, { done: e.target.checked }); persist(); swapLive(); } }), h('span', {}, i.name)), h('button', { class: 'ico', 'aria-label': `${i.name} 삭제`, onclick: () => { const T = curTrip(), old = T.items.find(x => x.id === i.id); dropItem(T, i.id); persist(); swapLive(); if (old && !old.del) undoable(T, [old], `'${i.name.slice(0, 20)}' 삭제했어요`); } }, '×'))));
 }
 /* 지출내역: 입력(아직 완료하지 않은 것) · 전체지출 · 날짜별 · 분류별 */
-const costIcon = k => ({ food: CATS.eat[2], move: CATS.move[2], stay: CATS.stay[2], shop: CATS.shop[2], see: CATS.see[2], air: ICON.plane, etc: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6' })[k];
-const COST_COLOR = { food: '--eat', stay: '--stay', air: '--blue' };
 const VIEWS = { input: ['입력', 'M3 6h18v12H3zM3 10h18M7 15h4'], all: ['전체지출', 'M3 5h18v14H3zM3 10h18M3 14.500h18M9 5v14'], date: ['날짜별', 'M4 6h16v14H4zM4 11h16M8 3v5m8-5v5'], type: ['분류별', 'M4 4h7v7H4zM17.500 4l3.500 7h-7zM7.500 21a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM14 14h7v7h-7z'] };
 const COLS = [['지출 장소', 'M3 18l4-12 4 12M4.500 14h5M20 18v-7m0 3.500a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'], ['지출 날짜', VIEWS.date[1]], ['금액', 'M9 4 7 20M17 4l-2 16M4 9h16M4 15h16'], ['상세', 'M4 6h16M4 12h16M4 18h10'], ['완료', 'M5 4h14v16H5zM8 12l3 3 5-6'], ['메모', 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3']];
 let costView = 'input', costSort = 'new', costFind = null;
 const costDate = (t, i) => i.date || (i.day >= 0 ? iso(dt(t.start, i.day)) : '');
 const dayOf = (t, d) => { const n = d ? Math.round((Date.parse(d) - Date.parse(t.start)) / 864e5) : -1; return n >= 0 && n < dayCount(t) ? n : -1; };
 const longDate = d => d ? `${+d.slice(0, 4)}년 ${+d.slice(5, 7)}월 ${+d.slice(8)}일` : '날짜 없음';
-const costBadge = i => h('span', { class: 'ci', style: `--c:var(${COST_COLOR[i.type] || '--see'})`, title: COST[i.type] }, svg(costIcon(i.type)));
 function costDone(i, on) { putItem(curTrip(), i, { done: on }); persist(); swapLive(); if (costView === 'input' && on) toast('완료했어요. [전체지출]에서 볼 수 있어요', ['되돌리기', () => { putItem(curTrip(), i, { done: false }); persist(); swapLive(); }]); }
 function costHide() { // 찾는 글자가 없는 줄을 가린다. 다시 그리지 않아 한글 입력이 끊기지 않는다.
   const q = (costFind || '').trim().toLowerCase(); document.querySelectorAll('.live [data-find]').forEach(e => e.hidden = !!q && !e.dataset.find.includes(q));
@@ -81,8 +78,8 @@ function costLive(t) {
   const find = i => [i.name, i.detail, i.memo, COST[i.type], longDate(costDate(t, i))].join(' ').toLowerCase(), other = i => i.cur !== 'KRW' && h('small', {}, `${i.amt.toLocaleString('ko-KR')} ${i.cur}`);
   const check = i => h('input', { type: 'checkbox', checked: i.done, 'aria-label': `${i.name} 완료`, onclick: e => e.stopPropagation(), onchange: e => costDone(i, e.target.checked) });
   const row = (i, g) => wide.matches
-    ? h('tr', { 'data-find': find(i), 'data-in': g, onclick: () => costSheet(i) }, h('td', {}, h('button', { class: 'cn' }, costBadge(i), i.name)), h('td', {}, costDate(t, i) ? longDate(costDate(t, i)) : ''), h('td', { class: 'num' }, h('b', {}, won(i.amt * i.rate)), other(i)), h('td', {}, i.detail), h('td', { class: 'ok', onclick: e => e.stopPropagation() }, check(i)), h('td', { class: 'cm' }, links(i.memo, true)))
-    : h('div', { class: 'cr', 'data-find': find(i), 'data-in': g }, h('label', { class: 'okm' }, check(i)), h('button', { class: 'row wide', onclick: () => costSheet(i) }, costBadge(i), h('span', { class: 't' }, h('b', {}, i.name), h('small', {}, [costDate(t, i) && longDate(costDate(t, i)), i.detail].filter(Boolean).join(' · ') || COST[i.type]), i.memo && h('small', { class: 'cm' }, links(i.memo, true))), h('span', { class: 'amt' }, h('b', {}, won(i.amt * i.rate)), other(i))));
+    ? h('tr', { 'data-find': find(i), 'data-in': g, onclick: () => costSheet(i) }, h('td', {}, h('button', { class: 'cn' }, i.name)), h('td', {}, costDate(t, i) ? longDate(costDate(t, i)) : ''), h('td', { class: 'num' }, h('b', {}, won(i.amt * i.rate)), other(i)), h('td', {}, i.detail), h('td', { class: 'ok', onclick: e => e.stopPropagation() }, check(i)), h('td', { class: 'cm' }, links(i.memo, true)))
+    : h('div', { class: 'cr', 'data-find': find(i), 'data-in': g }, h('label', { class: 'okm' }, check(i)), h('button', { class: 'row wide', onclick: () => costSheet(i) }, h('span', { class: 't' }, h('b', {}, i.name), h('small', {}, [costDate(t, i) && longDate(costDate(t, i)), i.detail].filter(Boolean).join(' · ') || COST[i.type]), i.memo && h('small', { class: 'cm' }, links(i.memo, true))), h('span', { class: 'amt' }, h('b', {}, won(i.amt * i.rate)), other(i))));
   const head = (name, l, g) => name && (wide.matches ? h('tr', { class: 'cg', 'data-g': g }, h('td', { colspan: 2 }, name, h('span', {}, `${l.length}건`)), h('td', { class: 'num' }, won(sum(l))), h('td', { colspan: 3 })) : h('div', { class: 'cg', 'data-g': g }, h('span', {}, name), h('b', {}, won(sum(l)))));
   const rows = groups.map(([name, l], g) => [head(name, l, g), l.map(i => row(i, g))]), search = costFind != null && h('input', { class: 'cfind', type: 'search', value: costFind, placeholder: '장소, 상세, 메모', 'aria-label': '지출 찾기', oninput: e => { costFind = e.target.value; costHide(); } });
   setTimeout(costHide);
