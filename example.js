@@ -32,6 +32,6 @@ function exampleTrip(start) {
     { cat: 'cost', name: '구로몬 시장 점심 (예시 금액)', amt: 6000, cur: 'JPY', rate: 9.5, type: 'food', payer: two[1], who: two },
     { cat: 'cost', name: '전망대 입장권 (예시 금액)', amt: 4000, cur: 'JPY', rate: 9.5, type: 'see', day: 1, payer: two[1], who: two }
   ].map((o, k) => ({ ...base, id: 'examplex' + k, ...o })).concat([{ ...base, id: two[0], cat: 'member', name: '예시 지우' }, { ...base, id: two[1], cat: 'member', name: '예시 하늘' }]);
-  return { id: 'example5days', name: '예시) 오사카, 교토 여행', start, days: 5, u, cities: [{ name: '오사카', lat: 34.69, lng: 135.5 }, { name: '교토', lat: 35.01, lng: 135.77 }],
+  return { id: 'example5days', name: '오사카, 교토 여행(예시)', start, days: 5, u, cities: [{ name: '오사카', lat: 34.69, lng: 135.5 }, { name: '교토', lat: 35.01, lng: 135.77 }],
     items: rows.map((r, k) => { const [day, cat, name, time, lat, lng, memo] = r.split('|'); return { id: 'example' + k, u, cat, day: +day, order: k, name, time, memo, ...(lat ? { lat: +lat, lng: +lng } : {}) }; }).concat(more) };
 }

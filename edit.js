@@ -114,12 +114,12 @@ const dayMenu = (e, d) => openMenu(e, [mi('시간순으로 정렬', () => sortDa
 let pane = 'info', found = [], findMsg = '', findQ = '', findNo = 0, locFor = null, locRes = [], pinFor = null;
 async function lookup(params, cat) {
   const no = ++findNo; found = []; findMsg = '찾는 중…'; sideDays(curTrip()); drawPins();
-  try { const r = await search(params); if (no !== findNo) return; if (cat) r.forEach(x => x.cat = cat); found = r; findMsg = r.length ? '' : '결과가 없어요. 도시 이름을 함께 넣거나 지도를 옮겨 다시 찾아보세요.'; } catch { if (no !== findNo) return; findMsg = '검색하지 못했어요. 잠시 뒤 다시 해 보세요.'; }
+  try { let r = await search(params); if (no !== findNo) return; if (cat) { r = tidy(r, cat); r.forEach(x => x.cat = cat); } found = r; findMsg = r.length ? '' : '결과가 없어요. 도시 이름을 함께 넣거나 지도를 옮겨 다시 찾아보세요.'; } catch { if (no !== findNo) return; findMsg = '검색하지 못했어요. 잠시 뒤 다시 해 보세요.'; }
   if (route[0] !== 'trip') return; sideDays(curTrip());
   if (found.length && !cat && map) { const lo = found.map(r => r.lng), la = found.map(r => r.lat); map.fitBounds([[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]], { padding: 40, maxZoom: 14, duration: 0 }); } drawPins();
 }
 const NEAR = { eat: '[restaurant]', see: '[attraction]', stay: '[hotel]', shop: '[mall]' };
-function findNear(cat) { if (!map) return toast('지도를 불러온 뒤에 쓸 수 있어요'); findQ = ''; lookup({ q: NEAR[cat], bounded: 1, viewbox: box4(map.getBounds()) }, cat); }
+function findNear(cat) { if (!map) return toast('지도를 불러온 뒤에 쓸 수 있어요'); findQ = ''; lookup({ q: NEAR[cat], limit: 40, bounded: 1, viewbox: box4(map.getBounds()) }, cat); }
 function openFind(cat) { pane = 'find'; sideDays(curTrip()); $('#findIn')?.focus(); if (cat) findNear(cat); }
 const toItem = r => ({ cat: r.cat, name: r.name.slice(0, 100), lat: r.lat, lng: r.lng });
 function addFound(r) { insert(day, [toItem(r)]); done(`'${r.name.slice(0, 20)}' day ${day + 1}에 넣었어요`); }

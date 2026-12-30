@@ -10,7 +10,7 @@ const CATS = {
   move: ['교통', '--see', 'M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 11h14M8 21l1.500-4m6.500 4-1.500-4']
 };
 const catColor = c => `--c:var(${(CATS[c] || CATS.see)[1]})`;
-const ICON = { back: 'M20 12H4m7-7-7 7 7 7', share: 'M12 15V3m-4 4 4-4 4 4M4 13v7h16v-7', map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14',
+const ICON = { home: 'M4 11l8-7 8 7M6 9.500V20h12V9.500M10 20v-6h4v6', back: 'M20 12H4m7-7-7 7 7 7', share: 'M12 15V3m-4 4 4-4 4 4M4 13v7h16v-7', map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14',
   menu: 'M4 6h16M4 12h16M4 18h16', plane: 'M3 13l18-9-6 17-4-7zM11 14l10-10', down: 'M5 9l7 7 7-7', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm5-2 5 5', route: 'M9 21V9h9m-4-4 4 4-4 4M9 9V4',
   locate: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 2v5m0 10v5M2 12h5m10 0h5', grip: 'M5 9h14M5 15h14' };
 function svg(d) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; }
@@ -50,7 +50,7 @@ function clean(t) {
     }) };
 }
 let state = { trips: [] };
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { trips: s.trips.map(clean) }; }
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { trips: s.trips.map(clean) }; for (const x of state.trips) if (x.id === 'example5days' && x.name === '예시) 오사카, 교토 여행') Object.assign(x, { name: '오사카, 교토 여행(예시)', u: Math.max(Date.now(), x.u + 1) }); }
 catch { localStorage.setItem(KEY + '-손상-' + Date.now(), localStorage.getItem(KEY) || ''); } // 읽지 못한 원본은 따로 남긴다.
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { toast('저장 공간이 부족해 저장하지 못했습니다'); } pushAll(); }
 function save() { note(); persist(); render(); }
@@ -211,6 +211,7 @@ function render() {
 }
 wide.onchange = render;
 const bar = (parent, ...rest) => h('div', { class: 'bar' }, parent != null && icon('back', '뒤로', () => back(parent)), ...rest);
+const homeBtn = () => h('button', { class: 'brand', 'aria-label': '여행이야기 홈으로', title: '홈으로', onclick: () => go('') }, svg(ICON.home), '여행이야기');
 const dayChips = (t, pick) => [...Array(dayCount(t)).keys()].map(d => h('button', { 'aria-pressed': String(d === day), onclick: () => pick(d) }, 'day' + (d + 1)));
 function jump(d) {
   day = d; focusId = null; if (wide.matches) { fitKey = ''; document.querySelector(`.board [data-day="${d}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' }); } const s = $('.scroll'), sec = document.querySelector(`[data-day="${d}"]`);
@@ -233,18 +234,7 @@ function spy() {
 const PALETTE = ['#368fff', '#1fc3b1', '#9360f7', '#fd5a63', '#f59a23'];
 const ava = n => h('span', { class: 'ava', style: `--c:${PALETTE[[...n].reduce((a, c) => a + c.codePointAt(0), 0) % 5]}` }, [...n][0]);
 const SCREENS = {
-  home() {
-    if (wide.matches) return homeScreen();
-    const now = today(), end = t => iso(dt(t.start, t.days - 1));
-    const up = state.trips.filter(t => end(t) >= now).sort((a, b) => a.start < b.start ? -1 : 1), past = state.trips.filter(t => end(t) < now).sort((a, b) => a.start < b.start ? 1 : -1);
-    const row = t => { const n = Math.round((Date.parse(t.start) - Date.parse(now)) / 864e5);
-      return h('button', { class: 'trip', onclick: () => go('trip/' + t.id) }, ava(t.name), h('span', { class: 't' }, h('b', {}, t.name), h('small', {}, `${period(t.start, t.days)} · 장소 ${live(t).filter(isPlace).length}곳`)), end(t) >= now && h('span', { class: 'dday' }, n > 0 ? 'D-' + n : '여행 중')); };
-    return [[h('div', { class: 'scroll' }, h('div', { class: 'wrap home' }, installCard(), h('div', { class: 'hero' }, up.map(nowCard), h('div', { class: 'start' }, h('h1', {}, '어디로 떠나시나요?'),
-      h('button', { class: 'where', onclick: () => { draft = { cities: [] }; go('city'); } }, '도시를 골라 여행 일정 만들기', svg(ICON.search)))),
-      h('h2', {}, '다가오는 여행'), up.length ? h('div', { class: 'trips' }, up.map(row)) : h('div', { class: 'none' }, '아직 등록한 여행이 없어요.'),
-      past.length ? [h('h2', {}, '지난 여행'), h('div', { class: 'trips' }, past.map(row))] : null,
-      h('div', { class: 'mob', style: 'margin-top:28px' }, h('div', { class: 'pills' }, h('button', { class: 'pill', onclick: importSheet }, '일행에게 받은 일정 열기'), h('button', { class: 'pill', onclick: () => back('example') }, '5일 예시 여행 보기')))))]];
-  },
+  home() { return homeScreen(); },
   city() {
     draft ||= { cities: [] };
     const box = h('div', { class: 'scroll' }), cta = h('button', { class: 'cta', onclick: () => go('dates') }), chips = h('div', { class: 'chips wrap' }), tabs = h('div', { class: 'tabs wrap' });
@@ -312,18 +302,18 @@ const SCREENS = {
       const list = dayItems(t, d), x = dt(t.start, d), out = []; let no = 0, prev = null;
       list.forEach((i, k) => {
         const cls = 'it' + (k ? '' : ' first') + (k === list.length - 1 ? ' last' : '');
-        if (i.cat === 'memo') { out.push(h('div', { class: cls }, h('span', { class: 'no dot' }), h('button', { class: 'card note', 'aria-label': '메모 수정', onclick: () => memoSheet(d, i) }, i.memo))); return; }
-        if (i.cat === 'flight') { out.push(h('div', { class: cls }, h('span', { class: 'no air' }, svg(ICON.plane)), h('button', { class: 'card', 'aria-label': `${i.name} 항공편 열기`, onclick: () => flightSheet(d, i) }, h('b', {}, i.name), h('small', {}, flightLine(i) || '항공편'), i.memo && h('span', { class: 'm' }, i.memo)))); return; }
+        if (i.cat === 'memo') { out.push(h('div', { class: cls }, h('span', { class: 'no dot' }), h('button', { class: 'card note', 'aria-label': '메모 수정', onclick: () => memoSheet(d, i) }, i.memo), itDel(i, '메모'))); return; }
+        if (i.cat === 'flight') { out.push(h('div', { class: cls }, h('span', { class: 'no air' }, svg(ICON.plane)), h('button', { class: 'card', 'aria-label': `${i.name} 항공편 열기`, onclick: () => flightSheet(d, i) }, h('b', {}, i.name), h('small', {}, flightLine(i) || '항공편'), i.memo && h('span', { class: 'm' }, i.memo)), itDel(i, i.name))); return; }
         no++;
         if (prev && hasLoc(prev) && hasLoc(i)) out.push(h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기', 'aria-label': `${prev.name}에서 ${i.name}까지 직선 ${dist(prev, i)}, 길찾기` }, dist(prev, i)));
         prev = i;
         out.push(h('div', { class: cls, 'data-it': i.id }, h('span', { class: 'no', style: catColor(i.cat) }, String(no)),
-          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => openPlace(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, i.memo))));
+          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => openPlace(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, i.memo)), itDel(i, i.name)));
       });
       return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('button', { class: 'd', onclick: () => daySheet(t, jump), 'aria-label': `day ${d + 1}, 다른 날짜로 이동` }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘'), svg(ICON.down)), list.length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집')),
         out, h('div', { class: 'two' }, h('button', { onclick: () => go(`add/${t.id}/${d}`) }, '장소 추가'), h('button', { onclick: () => memoSheet(d) }, '메모 추가')));
     });
-    return [[bar('', h('span', { class: 't' }), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => tripSheet(t))),
+    return [[bar('', h('span', { class: 't' }, homeBtn()), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => tripSheet(t))),
       h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, h('h1', {}, t.name, ' ', h('button', { onclick: () => tripSheet(t) }, '편집')), h('p', {}, period(t.start, t.days)), t.room && syncOn() && h('p', { id: 'syncState', role: 'status', 'data-s': conns.get(t.id)?.state || 'wait' }, STATES[conns.get(t.id)?.state || 'wait']),
         h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ 일행과 함께 일정짜기'), extraPills(t))),
         h('div', { class: 'strip' }, host, h('button', { class: 'open', 'aria-label': '지도 크게 보기', onclick: () => go('map/' + t.id) })), secs, h('div', { style: 'height:30vh' }))], host];
@@ -411,17 +401,22 @@ async function search(params) {
   return (await r.json()).map(x => { const parts = x.display_name.split(', '); return { name: (x.name || parts[0]).split(';')[0].trim(), addr: parts.slice(1).filter(p => !/^[\d-]+$/.test(p)).slice(0, 3).join(', '), lat: +(+x.lat).toFixed(6), lng: +(+x.lon).toFixed(6), cat: type(x) }; })
     .filter(x => { const k = x.name + x.lat.toFixed(3) + x.lng.toFixed(3); return x.name && !seen.has(k) && seen.add(k); });
 }
+// 주변 찾기 결과: 가까이 있는 같은 이름의 관광지는 하나만 남기고, 한국어 이름이 있는 곳을 먼저 보여 준다.
+function tidy(l, cat) {
+  const out = []; for (const r of l) if (cat !== 'see' || !out.some(o => o.name === r.name && Math.abs(o.lat - r.lat) < .01 && Math.abs(o.lng - r.lng) < .01)) out.push(r);
+  const ko = r => /[가-힣]/.test(r.name) ? 0 : 1; return out.sort((a, b) => ko(a) - ko(b)).slice(0, 20);
+}
 const box4 = b => [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].map(v => v.toFixed(5)).join();
 async function runSearch(params, keepView, force) {
   const a = add; a.results = []; a.msg = '찾는 중…'; render(); const no = a.no = (a.no || 0) + 1;
   let res, msg = ''; try { res = await search(params); if (!res.length) msg = keepView ? '지도에 보이는 곳 주변에 결과가 없어요. 지도를 옮기거나 넓혀서 다시 눌러 주세요.' : '결과가 없어요. 도시 이름을 함께 넣거나 현지어로 찾아보세요. [나만의 장소]로 직접 넣을 수도 있어요.'; }
   catch { res = []; msg = '검색하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.'; }
   if (add !== a || a.no !== no) return;
-  if (force) res.forEach(r => r.cat = force);
+  if (force) { res = tidy(res, force); res.forEach(r => r.cat = force); }
   a.results = res.map(r => a.sel.find(s => s.name === r.name && s.lat === r.lat && s.lng === r.lng) || r); a.msg = msg; if (!keepView && res.length) a.fit++; render();
 }
 function nearby(cat, first) {
-  const go = () => { add.mode = cat; add.q = ''; runSearch({ q: { eat: '[restaurant]', see: '[attraction]', stay: '[hotel]', shop: '[mall]' }[cat], bounded: 1, viewbox: box4(map.getBounds()) }, true, cat); };
+  const go = () => { add.mode = cat; add.q = ''; runSearch({ q: { eat: '[restaurant]', see: '[attraction]', stay: '[hotel]', shop: '[mall]' }[cat], limit: 40, bounded: 1, viewbox: box4(map.getBounds()) }, true, cat); };
   if (!map) { if (first) return; return toast('지도를 불러온 뒤에 쓸 수 있어요'); }
   go();
 }
@@ -468,18 +463,25 @@ function itemSheet(i) {
       const d = +sel.value; if (d !== x.day) x.order = nextOrder(T, d); Object.assign(x, { name: n, cat, day: d, time: time.value, memo: memo.value.trim(), u: tick(x) }); sheet.close(); save(); } }, '저장')));
 }
 function remove(i, label) { const t = curTrip(), old = t.items.find(x => x.id === i.id); sheet.close(); if (!old || old.del) return save(); dropItem(t, i.id); save(); undoable(t, [old], `'${label.slice(0, 20)}' 삭제했어요`); } // 일행에게도 삭제가 전달되도록 표시만 남긴다.
+const itDel = (i, label) => h('button', { class: 'idel', 'aria-label': `${label} 삭제`, onclick: () => remove(i, label) }, '×');
 function memoSheet(d, i) {
   const m = h('textarea', { rows: 5, maxlength: 1000, 'aria-label': '메모', placeholder: '이동 방법, 챙길 것 등을 적어 두세요' }); m.value = i?.memo || '';
   openSheet(h('h2', {}, i ? '메모 수정' : '메모 추가'), m, h('div', { class: i ? 'g2' : '', style: 'margin-top:14px' }, i && h('button', { class: 'cta gray', onclick: () => remove(i, '메모') }, '삭제'), h('button', { class: 'cta', onclick: () => {
     const v = m.value.trim(); if (!v) return toast('메모를 입력하세요'); const t = curTrip(), x = i && t.items.find(y => y.id === i.id);
     if (x) Object.assign(x, { memo: v, u: tick(x) }); else t.items.push({ id: uid(), cat: 'memo', day: d, order: nextOrder(t, d), name: '메모', time: '', memo: v, u: Date.now() }); sheet.close(); save(); } }, '저장')));
 }
+function dropTrip(t) { // 지운 직후에는 알림의 [되돌리기]로 그대로 살릴 수 있다
+  if (!confirm(`'${t.name}' 여행을 이 기기에서 삭제할까요?${t.room ? ' 일행의 일정은 그대로 남아요.' : ''}`)) return;
+  const old = state.trips.find(x => x.id === t.id); if (!old) return; disconnect(t.id); state.trips = state.trips.filter(x => x.id !== t.id); persist(); if (sheet.open) sheet.close(); if (route[0] === 'home') render(); else back('');
+  toast(`'${t.name.slice(0, 20)}' 삭제했어요`, ['되돌리기', () => { if (!state.trips.some(x => x.id === old.id)) { state.trips.push(old); persist(); } if (route[0] === 'home') render(); toast('되돌렸어요'); }]);
+}
+const tripDel = t => h('button', { class: 'tdel', 'aria-label': `${t.name} 여행 삭제`, title: '여행 삭제', onclick: e => { e.stopPropagation(); dropTrip(t); } }, '×');
 function tripSheet(t) {
   const name = h('input', { value: t.name, maxlength: 60 });
   openSheet(h('h2', {}, '여행 편집'), h('label', {}, '여행 이름', name), h('button', { class: 'cta', onclick: () => { const n = name.value.trim(); if (!n) return toast('여행 이름을 입력하세요'); Object.assign(curTrip(), { name: n, u: tick(curTrip()) }); sheet.close(); save(); } }, '이름 저장'),
     h('button', { class: 'opt', onclick: () => { draft = { edit: t.id, cities: t.cities, start: t.start, end: iso(dt(t.start, t.days - 1)) }; sheet.close(); go('dates'); } }, '날짜 변경', h('span', {}, period(t.start, t.days))),
     !wide.matches && h('button', { class: 'opt', onclick: () => { sheet.close(); go('edit/' + t.id); } }, '일정 순서 편집'), h('button', { class: 'opt', onclick: importSheet }, '일행에게 받은 일정 합치기'),
-    h('button', { class: 'opt red', onclick: () => { if (!confirm(`'${t.name}'을 이 기기에서 삭제할까요? 되돌릴 수 없습니다.${t.room ? ' 일행의 일정은 그대로 남습니다.' : ''}`)) return; disconnect(t.id); state.trips = state.trips.filter(x => x.id !== t.id); persist(); sheet.close(); back(''); } }, '여행 삭제'));
+    h('button', { class: 'opt red', onclick: () => dropTrip(t) }, '여행 삭제'));
 }
 
 /* ---------- 공유 ---------- */
