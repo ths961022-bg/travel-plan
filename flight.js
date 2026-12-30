@@ -28,9 +28,12 @@ async function findFlights(no, date) {
 }
 // 항공권과 숙소는 한 창에서 탭으로 나눈다. 탭을 오가도 쓰던 글은 그대로 남는다.
 function bookSheet(d, first = 'air') {
-  const forms = { air: flightForm(d), stay: stayForm(d) }, tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': '종류' }), box = h('div', {});
-  const show = k => { tabs.replaceChildren(...[['air', '항공권'], ['stay', '숙소']].map(([v, n]) => h('button', { type: 'button', 'aria-pressed': String(v === k), onclick: () => show(v) }, n))); box.replaceChildren(...forms[k].flat(Infinity).filter(Boolean)); };
+  const forms = { air: flightForm(d), stay: stayForm(d) }, tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': '종류' }), box = h('div', { class: 'book' });
+  for (const k in forms) { const l = forms[k].flat(Infinity).filter(Boolean); forms[k] = [h('div', { class: 'bf' }, l.slice(0, -1)), l.at(-1)]; } // 마지막은 저장 버튼
+  const show = k => { tabs.replaceChildren(...[['air', '항공권'], ['stay', '숙소']].map(([v, n]) => h('button', { type: 'button', 'aria-pressed': String(v === k), onclick: () => show(v) }, n))); box.replaceChildren(...forms[k]); };
   show(first); openSheet(tabs, box);
+  // 어느 탭을 눌러도 창 크기와 저장 버튼 자리가 같게, 더 긴 쪽 높이로 고정한다. 넘치는 내용은 안에서 스크롤한다.
+  const tall = Math.max(...Object.keys(forms).map(k => { show(k); return box.offsetHeight; })); box.style.height = tall + 'px'; show(first);
 }
 function flightSheet(d, i) { i ? openSheet(h('h2', {}, '항공편 수정'), flightForm(d, i)) : bookSheet(d); }
 const dayPick = (t, d) => h('select', {}, [...Array(dayCount(t)).keys()].map(k => { const x = dt(t.start, k); return h('option', { value: k, selected: k === d }, `day ${k + 1} · ${md(x)}/${wd(x)}`); }));
@@ -47,9 +50,8 @@ function stayForm(d) {
     look.disabled = false; look.textContent = '위치 찾기';
   } }, '위치 찾기');
   name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) look.click(); };
-  return [h('label', {}, '숙소 이름', name), look, msg, list, h('label', {}, '체크인 날짜', sel), slot.el, h('label', {}, '메모', memo),
-    h('button', { class: 'cta', onclick: () => { const T = curTrip(), n = name.value.trim(), k = +sel.value; if (!n) return say('숙소 이름을 입력하세요.'); putItem(T, null, { cat: 'stay', name: n, day: k, order: nextOrder(T, k), time: slot.input.value, memo: memo.value.trim(), ...(at || {}) }); sheet.close(); save(); } }, '저장'),
-    h('button', { class: 'opt mid', onclick: () => { sheet.close(); day = +sel.value; wide.matches ? openFind('stay') : go(`add/${t.id}/${day}/stay`); } }, '지도에서 주변 숙소 찾기')];
+  return [h('label', {}, '숙소 이름', name), look, msg, list, h('p', { class: 'src' }, h('button', { type: 'button', class: 'near', onclick: () => { sheet.close(); day = +sel.value; wide.matches ? openFind('stay') : go(`add/${t.id}/${day}/stay`); } }, '지도에서 주변 숙소 찾기')), h('label', {}, '체크인 날짜', sel), slot.el, h('label', {}, '메모', memo),
+    h('button', { class: 'cta', onclick: () => { const T = curTrip(), n = name.value.trim(), k = +sel.value; if (!n) return say('숙소 이름을 입력하세요.'); putItem(T, null, { cat: 'stay', name: n, day: k, order: nextOrder(T, k), time: slot.input.value, memo: memo.value.trim(), ...(at || {}) }); sheet.close(); save(); } }, '저장')];
 }
 function flightForm(d, i) {
   const t = curTrip(), inp = (v, p = {}) => h('input', { value: v || '', maxlength: 30, ...p });
