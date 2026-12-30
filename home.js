@@ -15,7 +15,7 @@ function yearList() {
 function homeScreen() {
   const start = () => { draft = { cities: [] }; go('city'); }, cards = state.trips.map(nowCard);
   if (wide.matches) return [[h('div', { class: 'scroll' }, h('div', { class: 'desk home' }, state.trips.length ? [cards, yearList()] : h('div', { class: 'blank' }, h('h1', {}, '어디로 떠나시나요?'), h('p', {}, '도시와 날짜를 고르면 날짜별 일정판이 만들어져요.'), h('button', { class: 'btn main', onclick: start }, '새 여행 만들기'))))], null];
-  return [[h('div', { class: 'scroll' }, h('div', { class: 'wrap home' }, h('div', { class: 'hbar' }, homeBtn()), installCard(), cards, h('h1', {}, '어디로 떠나시나요?'), h('button', { class: 'where', onclick: start }, '도시를 골라 여행 일정 만들기', svg(ICON.search)),
+  return [[h('div', { class: 'scroll' }, h('div', { class: 'wrap home' }, h('div', { class: 'hbar' }, homeBtn(), linkBtn('pill sm lk')), installCard(), cards, h('h1', {}, '어디로 떠나시나요?'), h('button', { class: 'where', onclick: start }, '도시를 골라 여행 일정 만들기', svg(ICON.search)),
     h('div', { class: 'years' }, state.trips.length ? yearList() : h('div', { class: 'none' }, '아직 등록한 여행이 없어요.')),
     h('div', { class: 'pills', style: 'margin-top:20px' }, h('button', { class: 'pill', onclick: importSheet }, '일행에게 받은 일정 열기'), h('button', { class: 'pill', onclick: () => back('example') }, '예시 여행 보기'))))]];
 }

@@ -10,7 +10,7 @@ function drawTop(t) {
       h('span', { class: 'when' }, period(t.start, t.days)),
       h('nav', {}, TABS.map(([r, name]) => h('button', { 'aria-current': r === cur ? 'page' : 'false', onclick: () => go(r + '/' + t.id) }, name))),
       h('span', { class: 'gap' }), h('button', { class: 'btn', onclick: () => tripSheet(curTrip()) }, '여행 편집'), h('button', { class: 'btn main', onclick: shareSheet }, '일행과 공유')]
-      : [h('span', { class: 'gap' }), h('button', { class: 'btn', onclick: importSheet }, '받은 일정 열기'), h('button', { class: 'btn', onclick: () => back('example') }, '예시 여행 보기'), h('button', { class: 'btn main', onclick: () => { draft = { cities: [] }; go('city'); } }, '새 여행')]));
+      : [h('span', { class: 'gap' }), linkBtn('btn'), h('button', { class: 'btn', onclick: importSheet }, '받은 일정 열기'), h('button', { class: 'btn', onclick: () => back('example') }, '예시 여행 보기'), h('button', { class: 'btn main', onclick: () => { draft = { cities: [] }; go('city'); } }, '새 여행')]));
 }
 
 /* 일정판: 날짜마다 한 칸, 끌어서 순서와 날짜를 바꾼다. */

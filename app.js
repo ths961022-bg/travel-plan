@@ -55,7 +55,7 @@ function clean(t) {
 let state = { trips: [] };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) state = { trips: s.trips.map(clean) }; for (const x of state.trips) if (x.id === 'example5days' && x.name === '예시) 오사카, 교토 여행') Object.assign(x, { name: '오사카, 교토 여행(예시)', u: Math.max(Date.now(), x.u + 1) }); }
 catch { localStorage.setItem(KEY + '-손상-' + Date.now(), localStorage.getItem(KEY) || ''); } // 읽지 못한 원본은 따로 남긴다.
-function persist() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { toast('저장 공간이 부족해 저장하지 못했습니다'); } pushAll(); }
+function persist() { hubFix(); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { toast('저장 공간이 부족해 저장하지 못했습니다'); } pushAll(); }
 function save() { note(); persist(); render(); }
 const tick = o => Math.max(Date.now(), (o?.u || 0) + 1); // 기기 시계가 조금 달라도 나중에 고친 쪽이 이기게 한다.
 addEventListener('storage', e => { if (e.key === KEY && e.newValue) { state = JSON.parse(e.newValue); if (!$('#sheet').open) render(); } });
@@ -176,7 +176,7 @@ const go = p => { location.hash = '/' + p; }, back = p => location.replace('#/' 
 const ROUTES = ['trip', 'map', 'edit', 'add', 'prep'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : null;
 const scrolls = {};
 function onRoute() {
-  if (/^#[tr]=/.test(location.hash)) return fromHash();
+  if (/^#[trd]=/.test(location.hash)) return fromHash();
   const p = location.hash.replace(/^#\//, '').split('/'), old = route;
   const moved = { check: 'prep', cost: 'prep', talk: 'trip' }[p[0]]; if (moved) return back(moved + '/' + p[1]); // 예전 주소
   route = p[0] ? p : ['home'];
@@ -184,7 +184,7 @@ function onRoute() {
   if (route[0] === 'example') {
     const old = state.trips.find(t => t.id === 'example5days');
     if (old) { const have = new Set(old.items.map(i => i.id)); old.items.push(...clean(exampleTrip(old.start)).items.filter(i => !have.has(i.id))); persist(); }
-    else { state.trips.push(clean(exampleTrip(iso(dt(today(), 14))))); persist(); }
+    else { const t = clean(exampleTrip(iso(dt(today(), 14)))); state.trips.push(t); hubSet(t); persist(); }
     return back('trip/example5days');
   }
   if (route[1] !== old[1]) { const t = curTrip(); day = t ? Math.max(0, todayIdx(t)) : 0; focusId = null; if (t) delete scrolls['trip/' + t.id]; }
@@ -481,9 +481,9 @@ function memoSheet(d, i) {
     if (x) Object.assign(x, { memo: v, u: tick(x) }); else t.items.push({ id: uid(), cat: 'memo', day: d, order: nextOrder(t, d), name: '메모', time: '', memo: v, u: Date.now() }); sheet.close(); save(); } }, '저장')));
 }
 function dropTrip(t) { // 지운 직후에는 알림의 [되돌리기]로 그대로 살릴 수 있다
-  if (!confirm(`'${t.name}' 여행을 이 기기에서 삭제할까요?${t.room ? ' 일행의 일정은 그대로 남아요.' : ''}`)) return;
-  const old = state.trips.find(x => x.id === t.id); if (!old) return; disconnect(t.id); state.trips = state.trips.filter(x => x.id !== t.id); persist(); if (sheet.open) sheet.close(); if (route[0] === 'home') render(); else back('');
-  toast(`'${t.name.slice(0, 20)}' 삭제했어요`, ['되돌리기', () => { if (!state.trips.some(x => x.id === old.id)) { state.trips.push(old); persist(); } if (route[0] === 'home') render(); toast('되돌렸어요'); }]);
+  if (!confirm(`'${t.name}' 여행을 ${linked() ? '연결된 내 기기 모두에서' : '이 기기에서'} 삭제할까요?${t.room && !linked() ? ' 일행의 일정은 그대로 남아요.' : ''}`)) return;
+  const old = state.trips.find(x => x.id === t.id); if (!old) return; disconnect(t.id); hubDrop(t.id); state.trips = state.trips.filter(x => x.id !== t.id); persist(); if (sheet.open) sheet.close(); if (route[0] === 'home') render(); else back('');
+  toast(`'${t.name.slice(0, 20)}' 삭제했어요`, ['되돌리기', () => { if (!state.trips.some(x => x.id === old.id)) { state.trips.push(old); hubSet(old); persist(); } if (route[0] === 'home') render(); toast('되돌렸어요'); }]);
 }
 const tripDel = t => h('button', { class: 'tdel', 'aria-label': `${t.name} 여행 삭제`, title: '여행 삭제', onclick: e => { e.stopPropagation(); dropTrip(t); } }, '×');
 function tripSheet(t) {
@@ -507,9 +507,9 @@ function shareSheet() {
   if (!t.room) return openSheet(h('h2', {}, '일행과 함께 일정짜기'), h('p', {}, '링크로 들어온 일행과 일정, 체크리스트, 가계부를 실시간으로 함께 써요. 누가 고치면 모두의 화면에 바로 반영됩니다.'), h('p', {}, '내용은 암호화해서 공유 서버에 올라가요. 링크를 가진 사람은 누구나 보고 고칠 수 있으니 일행에게만 보내 주세요.'),
     h('button', { class: 'cta', onclick: () => { curTrip().room = newSecret(); save(); shareSheet(); } }, '실시간 공유 시작'), copy);
   const url = location.origin + location.pathname + '#r=' + t.room, box = h('textarea', { id: 'shareUrl', rows: 2, readonly: true, 'aria-label': '초대 링크' }); box.value = url;
-  openSheet(h('h2', {}, '일행 초대'), h('p', {}, '이 링크를 일행에게 보내면 함께 일정을 짤 수 있어요. 아이폰 홈 화면 앱에서는 첫 화면의 [일행에게 받은 일정 열기]에 붙여넣으면 돼요.'), localNote(), box,
+  openSheet(h('h2', {}, '일행 초대'), h('p', {}, '이 링크를 일행에게 보내면 함께 일정을 짤 수 있어요. 아이폰 홈 화면 앱에서는 첫 화면의 [일행에게 받은 일정 열기]에 붙여넣으면 돼요.'), linked() && h('p', {}, '링크를 가진 사람은 누구나 이 여행을 보고 고칠 수 있으니 일행에게만 보내 주세요.'), localNote(), box,
     h('div', { class: navigator.share ? 'g2' : '', style: 'margin-top:14px' }, h('button', { class: 'cta' + (navigator.share ? ' gray' : ''), onclick: () => copyText(url, box) }, '링크 복사'), navigator.share && h('button', { class: 'cta', onclick: () => navigator.share({ title: t.name, url }).then(() => sheet.close(), () => {}) }, '보내기')),
-    copy, h('button', { class: 'opt red', onclick: () => { if (!confirm('이 기기에서 실시간 공유를 끌까요? 지금까지의 일정은 남고, 이후 바뀐 내용은 주고받지 않습니다.')) return; delete curTrip().room; disconnect(t.id); sheet.close(); save(); } }, '이 기기에서 실시간 공유 끄기'));
+    copy, h('button', { class: 'opt red', onclick: () => { const T = curTrip(); if (!confirm(linked() ? '일행과 공유를 끌까요? 지금까지의 일정은 양쪽에 남고, 이후 바뀐 내용은 내 기기끼리만 주고받아요.' : '이 기기에서 실시간 공유를 끌까요? 지금까지의 일정은 남고, 이후 바뀐 내용은 주고받지 않습니다.')) return; disconnect(t.id); delete T.room; hubSet(T); sheet.close(); save(); } }, linked() ? '일행과 공유 끄기' : '이 기기에서 실시간 공유 끄기'));
 }
 async function copyText(url, box) { try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요'); sheet.close(); } catch { box.select(); toast('자동 복사가 막혔어요. 선택된 링크를 직접 복사해 주세요.'); } }
 const snapshot = t => { const { room, ...x } = t; return { ...x, items: t.items.filter(i => i.cat !== 'talk') }; }; // 사본에는 초대 열쇠와 옛 대화 기록을 넣지 않는다.
@@ -526,25 +526,25 @@ function fileSave(t) { const a = h('a', { href: URL.createObjectURL(new Blob([JS
 function importSheet() {
   const link = h('textarea', { rows: 4, id: 'inLink' }), file = h('input', { type: 'file', accept: '.json,application/json' }), err = h('p', { class: 'err', role: 'alert' });
   openSheet(h('h2', {}, '받은 일정 열기'), h('label', {}, '받은 링크 붙여넣기', link), h('label', {}, '또는 저장한 파일', file), err, h('button', { class: 'cta', onclick: async () => {
-    const m = link.value.replace(/\s+/g, '').match(/#([tr])=([\w-]+)/); if (!m && !file.files[0]) { err.textContent = '일정 링크를 붙여넣거나 파일을 선택하세요.'; return; }
-    if (m?.[1] === 'r') return joinRoom(m[2]);
+    const m = link.value.replace(/\s+/g, '').match(/#([trd])=([\w-]+)/); if (!m && !file.files[0]) { err.textContent = '일정 링크를 붙여넣거나 파일을 선택하세요.'; return; }
+    if (m?.[1] === 'r') return joinRoom(m[2]); if (m?.[1] === 'd') return joinLink(m[2]);
     try { receive(m ? await decode(m[2]) : clean(JSON.parse(await file.files[0].text()))); } catch { err.textContent = '일정을 읽지 못했어요. 링크가 중간에 잘리지 않았는지 확인해 주세요.'; } } }, '열기'));
 }
 function receive(t) {
   const mine = state.trips.some(x => x.id === t.id);
   openSheet(h('h2', {}, t.room ? '이 여행에 참여할까요?' : mine ? '받은 내용을 합칠까요?' : '받은 일정을 추가할까요?'), h('p', {}, `${t.name} · ${period(t.start, t.days)} · 장소 ${live(t).filter(isPlace).length}곳`), mine && h('p', {}, '같은 장소를 양쪽에서 고쳤다면 나중에 고친 내용이 남아요.'),
     h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => sheet.close() }, '취소'), h('button', { class: 'cta', id: 'recvOk', onclick: () => {
-      const k = state.trips.findIndex(x => x.id === t.id); if (k >= 0) mergeInto(state.trips[k], t); else state.trips.push(t);
+      const k = state.trips.findIndex(x => x.id === t.id); if (k >= 0) mergeInto(state.trips[k], t); else state.trips.push(t); if (t.room || k < 0) hubSet(state.trips.find(x => x.id === t.id));
       persist(); sheet.close(); fitKey = ''; toast(mine ? '일정을 합쳤어요' : '일정을 추가했어요'); if (location.hash === '#/trip/' + t.id) render(); else go('trip/' + t.id); } }, t.room ? '참여하기' : mine ? '합치기' : '추가')));
 }
 async function fromHash() {
-  const m = location.hash.match(/^#([tr])=([\w-]*)/); history.replaceState(null, '', location.pathname); route = ['home']; add = null; render();
-  if (m[1] === 'r') return joinRoom(m[2]);
+  const m = location.hash.match(/^#([trd])=([\w-]*)/); history.replaceState(null, '', location.pathname); route = ['home']; add = null; render();
+  if (m[1] === 'r') return joinRoom(m[2]); if (m[1] === 'd') return joinLink(m[2]);
   try { receive(await decode(m[2])); } catch { toast('일정 링크를 읽지 못했어요. 링크가 잘렸을 수 있습니다.'); }
 }
 sheet.addEventListener('close', () => setTimeout(() => { if (later && !sheet.open) render(); }));
 addEventListener('hashchange', onRoute);
 Object.assign(SCREENS, EXTRA_SCREENS);
-onRoute(); startMap();
+onRoute(); startMap(); hubOpen();
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 navigator.storage?.persist?.();

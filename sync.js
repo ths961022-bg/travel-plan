@@ -20,6 +20,7 @@ const metaOf = t => ({ id: t.id, name: t.name, start: t.start, days: t.days, cit
 async function connect(t) {
   if (!syncOn() || !t.room || conns.get(t.id)?.secret === t.room) return;
   disconnect(t.id);
+  if (linked()) for (const id of [...conns.keys()]) { disconnect(id); syncSoon(id); } // 연결은 지금 보는 여행 하나만 붙잡고, 나머지는 바뀔 때마다 받는다.
   const c = { tid: t.id, secret: t.room, synced: {}, ready: false, state: 'wait', q: Promise.resolve(), fails: 0 };
   conns.set(t.id, c);
   try { Object.assign(c, await roomOf(t.room)); } catch { return setState(c, 'err'); }
@@ -66,30 +67,33 @@ async function push(c) {
   try {
     const body = {}; for (const [k, o] of list) body[k] = { u: o.u, d: await seal(c.key, k, o) };
     const r = await fetch(c.url + '?print=silent', { method: 'PATCH', body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
-    if (r.ok) { c.fails = 0; for (const [k, o] of list) c.synced[k] = Math.max(c.synced[k] || 0, o.u); c.again = true; setState(c, 'on'); }
+    if (r.ok) { c.fails = 0; for (const [k, o] of list) c.synced[k] = Math.max(c.synced[k] || 0, o.u); c.again = true; setState(c, 'on'); hubPing(c.tid); }
     else { c.fails++; retry = 1500 * c.fails; if (c.fails > 3) setState(c, 'err'); } // 거의 동시에 고친 경우: 더 새 기록을 받은 뒤 다시 보낸다.
   } catch { setState(c, 'off'); retry = 5000; }
   c.busy = false;
+  if (retry && c.once) return;
   if (retry && c.fails < 8) { clearTimeout(c.timer); c.timer = setTimeout(() => push(c), retry); }
-  else if (c.again) { c.again = false; push(c); }
+  else if (c.again) { c.again = false; await push(c); }
 }
 const pushAll = () => conns.forEach(c => push(c));
-const STATES = { wait: '실시간 연결 중…', on: '실시간 공유 중', off: '연결이 끊겼어요. 바꾼 내용은 연결되면 전달돼요', err: '실시간 서버에 연결하지 못했어요. 서버 설정을 확인하세요' };
+const STATES = { wait: '실시간 연결 중…', get on() { return linked() ? '실시간 연동 중' : '실시간 공유 중'; }, off: '연결이 끊겼어요. 바꾼 내용은 연결되면 전달돼요', err: '실시간 서버에 연결하지 못했어요. 서버 설정을 확인하세요' };
 function setState(c, s) { c.state = s; const e = $('#syncState'); if (e && route[1] === c.tid) { e.textContent = STATES[s]; e.dataset.s = s; } }
 let hiddenAt = 0;
 function revive(force) { conns.forEach(c => { if (c.url && !c.dead && (force || c.es?.readyState === 2)) openStream(c); }); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else revive(Date.now() - hiddenAt > 20000); }); // 휴대폰이 잠들었다 깨면 다시 연결한다.
 addEventListener('online', () => revive(true)); setInterval(() => revive(false), 10000);
 
+async function openRecords(key, all) {
+  const items = []; let meta; for (const [k, v] of Object.entries(all || {})) try { const o = await unseal(key, k, v.d); k === 'trip' ? meta = o : items.push(o); } catch { /* 건너뜀 */ }
+  return clean({ ...meta, items });
+}
 async function joinRoom(secret) {
   if (!syncOn()) return toast('실시간 공유 서버가 설정되지 않아 이 링크를 열 수 없어요');
   if (!/^[\w-]{22}$/.test(secret)) return toast('링크가 잘렸을 수 있어요. 다시 받아 주세요.');
   let t; toast('여행을 불러오는 중…');
   try {
     const { url, key } = await roomOf(secret), r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw 0;
-    const all = await r.json() || {}, items = []; let meta;
-    for (const [k, v] of Object.entries(all)) try { const o = await unseal(key, k, v.d); k === 'trip' ? meta = o : items.push(o); } catch { /* 건너뜀 */ }
-    t = clean({ ...meta, items }); t.room = secret;
+    t = await openRecords(key, await r.json()); t.room = secret;
   } catch { return toast('여행을 불러오지 못했어요. 인터넷 연결과 링크를 확인해 주세요.'); }
   $('#toast').hidden = true; receive(t);
 }
