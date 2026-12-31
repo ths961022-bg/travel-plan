@@ -35,7 +35,7 @@ function wxMore(t, d) { // 누르면 펼치는 칸
 }
 const wxSlot = (t, d) => h('span', { class: 'wxs', 'data-wx': d }, wxHead(t, d)), wxBox = (t, d) => h('div', { 'data-wd': d }, wxMore(t, d));
 function wxFill(t) { // 화면 전체를 다시 그리지 않고 날씨 자리만 바꾼다
-  if (route[0] !== 'trip' || curTrip()?.id !== t.id) return; t = curTrip();
+  if (!['trip', 'hub'].includes(route[0]) || curTrip()?.id !== t.id) return; t = curTrip(); if (route[0] === 'hub') return hubWxFill(t);
   for (const e of document.querySelectorAll('[data-wx]')) e.replaceChildren(...[wxHead(t, +e.dataset.wx)].filter(Boolean)); for (const e of document.querySelectorAll('[data-wd]')) e.replaceChildren(...[wxMore(t, +e.dataset.wd)].filter(Boolean));
 }
 async function wxGet(p) {
@@ -50,6 +50,6 @@ async function wxLoad(t) {
   await Promise.all([...need].map(async ([id, p]) => {
     if (wxBusy.has(id) || now - (have[id]?.at || 0) < 108e5 || now - (wxFail[id] || 0) < 3e5) return; wxBusy.add(id);
     try { const days = await wxGet(p), all = Object.fromEntries(Object.entries(read(WX_KEY, {})).filter(([, v]) => now - v.at < 2592e5)); all[id] = { at: Date.now(), days }; try { localStorage.setItem(WX_KEY, JSON.stringify(all)); } catch { /* 저장 공간이 없으면 날씨만 뺀다 */ } wxFill(t); }
-    catch { wxFail[id] = Date.now(); } wxBusy.delete(id); // 못 받으면 날씨 자리만 비워 둔다
+    catch { wxFail[id] = Date.now(); if (route[0] === 'hub') wxFill(t); } wxBusy.delete(id); // 못 받으면 날씨 자리만 비워 둔다
   }));
 }

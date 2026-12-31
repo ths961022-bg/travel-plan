@@ -43,7 +43,7 @@ function bkCard(t, i) {
 }
 function bkScreen(t) {
   const all = bookings(t);
-  return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '예약 보관함')), h('button', { class: 'vadd', onclick: () => bkOpen(null) }, '+ 추가')), h('div', { class: 'scroll' }, h('div', { class: 'wrap vault' }, bkForm && (!bkForm.id || bkForm.top) && bkFormEl(t),
+  return [[bar(upTo(t), h('span', { class: 't' }, h('b', {}, '예약 보관함')), h('button', { class: 'vadd', onclick: () => bkOpen(null) }, '+ 추가')), h('div', { class: 'scroll' }, h('div', { class: 'wrap vault' }, bkForm && (!bkForm.id || bkForm.top) && bkFormEl(t),
     Object.entries(BK).map(([k, n]) => { const l = all.filter(i => bkKind(i) === k); return l.length > 0 && h('section', { 'aria-label': n }, h('h3', {}, n, h('span', {}, String(l.length))), l.map(i => bkCard(t, i))); }),
     !all.length && !bkForm && h('div', { class: 'none' }, '항공권, 숙소, 입장권의 예약번호를 모아 두는 곳이에요. 일정에 항공권이나 숙소를 넣으면 여기에도 나와요.')))]];
 }

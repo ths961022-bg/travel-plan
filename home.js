@@ -4,7 +4,7 @@ const isDomestic = t => { const p = t.cities.length ? t.cities : live(t).filter(
 const lastDay = t => iso(dt(t.start, dayCount(t) - 1));
 function tripCard(t) {
   const now = today(), n = Math.round((Date.parse(t.start) - Date.parse(now)) / 864e5), past = lastDay(t) < now, c = ex(t, 'check'), sum = total(t);
-  return h('div', { class: 'tcard' + (past ? ' past' : '') }, h('button', { class: 'trip', onclick: () => { boardAt = {}; go('trip/' + t.id); } }, ava(t.name), h('b', {}, t.name), h('small', {}, period(t.start, dayCount(t))),
+  return h('div', { class: 'tcard' + (past ? ' past' : '') }, h('button', { class: 'trip', onclick: () => { boardAt = {}; go((wide.matches ? 'trip/' : 'hub/') + t.id); } }, ava(t.name), h('b', {}, t.name), h('small', {}, period(t.start, dayCount(t))),
     h('small', {}, `${dayCount(t)}일 · 장소 ${live(t).filter(isPlace).length}곳`), (c.length > 0 || sum > 0) && h('small', {}, [c.length && `준비물 ${c.filter(i => i.done).length}/${c.length}`, sum && won(sum)].filter(Boolean).join(' · ')),
     crewFaces(t), h('span', { class: 'dday' }, past ? '다녀온 여행' : n > 0 ? 'D-' + n : '여행 중')), tripDel(t));
 }
