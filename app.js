@@ -39,7 +39,7 @@ function clean(t) {
   const geo = o => Number.isFinite(o.lat) && Number.isFinite(o.lng) && Math.abs(o.lat) <= 90 && Math.abs(o.lng) <= 180;
   if (!t || typeof t !== 'object' || !/^[a-z0-9]{1,40}$/.test(t.id) || !Array.isArray(t.items) || !/^\d{4}-\d{2}-\d{2}$/.test(t.start) || isNaN(Date.parse(t.start))) throw new Error('형식 오류');
   const stamp = v => Math.min(num(v), Date.now() + 864e5), id = v => /^[a-z0-9]{1,40}$/.test(v) ? v : '', hm = v => /^\d\d:\d\d$/.test(v) ? v : '', ymd = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)) ? v : '';
-  return { id: t.id, name: str(t.name, 60) || '이름 없는 여행', start: t.start, days: Math.min(60, Math.max(1, Math.trunc(num(t.days)))), u: stamp(t.u), ...(/^~?[\w-]{22}$/.test(t.room) ? { room: t.room } : {}),
+  return { id: t.id, name: str(t.name, 60) || '이름 없는 여행', start: t.start, days: Math.min(60, Math.max(1, Math.trunc(num(t.days)))), u: stamp(t.u), ...(/^~?[\w-]{22}$/.test(t.room) ? { room: t.room } : {}), ...(typeof t.bud === 'number' && t.bud >= 0 && t.bud < 1e13 ? { bud: Math.round(t.bud) } : {}),
     cities: (Array.isArray(t.cities) ? t.cities : []).slice(0, 20).filter(c => c && geo(c)).map(c => ({ name: str(c.name, 60), lat: c.lat, lng: c.lng })),
     items: t.items.slice(0, 5000).filter(i => i && /^[a-z0-9]{1,40}$/.test(i.id)).map(i => {
       const o = { id: i.id, u: stamp(i.u) }; if (i.del) return { ...o, del: 1 };
@@ -64,7 +64,7 @@ const tick = o => Math.max(Date.now(), (o?.u || 0) + 1); // 기기 시계가 조
 addEventListener('storage', e => { if (e.key === KEY && e.newValue) { state = JSON.parse(e.newValue); if (!$('#sheet').open) render(); } });
 // 장소마다 더 나중에 고친 쪽을 남긴다.
 function mergeInto(a, b, tie) { // tie: 수정시각이 같을 때도 b를 따른다
-  if (b.u > a.u || tie && b.u === a.u) Object.assign(a, { name: b.name, start: b.start, days: b.days, cities: b.cities, u: b.u });
+  if (b.u > a.u || tie && b.u === a.u) Object.assign(a, { name: b.name, start: b.start, days: b.days, cities: b.cities, u: b.u, ...(b.bud != null ? { bud: b.bud } : {}) }); // 예산을 모르는 옛 버전이 보낸 것은 예산을 지우지 않는다
   if (b.room) a.room = b.room;
   const at = new Map(a.items.map((i, k) => [i.id, k]));
   for (const i of b.items) { const k = at.get(i.id); if (k === undefined) { at.set(i.id, a.items.length); a.items.push(i); } else if (i.u > a.items[k].u || tie && i.u === a.items[k].u) a.items[k] = i; }
@@ -173,8 +173,8 @@ $('#mapBox').append(locBtn());
 /* ---------- 화면 이동 ---------- */
 let route = ['home'], day = 0, draft = null, add = null, picked = new Set();
 const go = p => { location.hash = '/' + p; }, back = p => location.replace('#/' + p);
-const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost', 'set', 'book', 'copy', 'hub'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : route[0] === 'view' ? viewing?.t : null;
-const PLAIN = new Set(['set', 'book', 'copy', 'hub']); // 지도 없이 여는 휴대폰 화면
+const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost', 'set', 'book', 'copy', 'hub', 'paper'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : route[0] === 'view' ? viewing?.t : null;
+const PLAIN = new Set(['set', 'book', 'copy', 'hub', 'paper']); // 지도 없이 여는 휴대폰 화면
 const scrolls = {};
 // 앱을 처음 연 기기에는 예시 여행 카드를 하나 넣어 둔다. 지우면 다시 생기지 않는다.
 function firstExample() {
@@ -184,7 +184,7 @@ function firstExample() {
 const untouched = t => t.id === 'example5days' && t.items.every(i => i.u === t.u); // 손대지 않은 예시
 function onRoute() {
   if (isLoginHash()) return finishLogin();
-  if (document.activeElement?.matches('.nmin')) document.activeElement.blur(); calSt = bkForm = cpSt = null; // 고치던 이름은 저장하고 나간다
+  if (document.activeElement?.matches('.nmin')) document.activeElement.blur(); calSt = bkForm = cpSt = budText = null; // 고치던 이름은 저장하고 나간다
   if (/^#[trdjvm]=/.test(location.hash)) return moveLink() || fromHash();
   const p = location.hash.replace(/^#\//, '').split('/'), old = route;
   const moved = { prep: 'check', talk: 'trip' }[p[0]]; if (moved) return back(moved + '/' + p[1]); // 예전 주소
@@ -211,7 +211,7 @@ function render() {
   const s = $('.scroll'), key = $('#panel').dataset.key; if (s && key) scrolls[key] = s.scrollTop;
   let r = route[0];
   if (ROUTES.includes(r) && !curTrip()) return back('');
-  if (r === 'dates' && !draft) return back('');
+  if (r === 'dates' && !draft || r === 'been' && wide.matches) return back('');
   if (r === 'dates' && wide.matches && !draft.edit) return back('city');
   if ((r === 'map' || r === 'edit' || PLAIN.has(r)) && wide.matches) return back('trip/' + route[1]);
   later = false;
@@ -369,16 +369,16 @@ const SCREENS = {
         if (prev && hasLoc(prev) && hasLoc(i)) out.push(h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기', 'aria-label': `${prev.name}에서 ${i.name}까지 직선 ${dist(prev, i)}, 길찾기` }, dist(prev, i)));
         prev = i;
         out.push(h('div', { class: cls, 'data-it': i.id, 'data-id': i.id }, h('span', { class: 'no', style: catColor(i.cat) }, String(no)),
-          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => openPlace(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), bkChip(i), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name)));
+          h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => openPlace(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · '), stayGap(t, i)), bkChip(i), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name)));
       });
-      return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('h2', { class: 'd' }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘')), !ed && wxSlot(t, d), !ed && dayDel(d)), !ed && wxBox(t, d),
+      return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('h2', { class: 'd' }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘')), ed && nearBtn(t, d), !ed && wxSlot(t, d), !ed && dayDel(d)), !ed && wxBox(t, d),
         out, ed ? h('p', { class: 'drop0' }, '여기로 끌어 놓을 수 있어요') : h('div', { class: 'two' }, h('button', { onclick: () => go(`add/${t.id}/${d}`) }, '장소 추가'), h('button', { onclick: () => memoSheet(d) }, '메모 추가')));
     });
     if (!ed) setTimeout(() => wxLoad(t));
     return [[bar((ed ? 'trip/' : 'hub/') + t.id, h('span', { class: 't' }, homeBtn()), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => go('set/' + t.id))),
       h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, nameSpot(t), dateSpot(t), t.room && syncOn() && h('p', { id: 'syncState', role: 'status', 'data-s': conns.get(t.id)?.state || 'wait' }, STATES[conns.get(t.id)?.state || 'wait']),
         h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ Together'), extraPills(t)), !ed && cpAsk(t)),
-        strip(t, host, () => go('map/' + t.id)), secs, h('div', { style: 'height:30vh' })), ed && editFoot()], host];
+        strip(t, host, () => go('map/' + t.id)), secs, h('div', { style: 'height:30vh' })), ed ? editFoot() : stayBtn(t)], host];
   },
   map(t) {
     const host = h('div', { class: 'host' }), ps = places(t, day);
@@ -393,6 +393,8 @@ const SCREENS = {
   book(t) { return bkScreen(t); },
   copy(t) { return cpScreen(t); },
   hub(t) { return hubScreen(t); },
+  paper(t) { return paperScreen(t); },
+  been() { return beenScreen(); },
   set(t) { // 휴대폰의 여행 설정. 저장 버튼 없이 고치는 대로 저장한다
     const ok = h('small', { class: 'setok', role: 'status' }), name = h('input', { class: 'nmin', maxlength: 60, value: t.name, enterkeyhint: 'done' }); let wait;
     const keep = () => { clearTimeout(wait); if (commitName(t.id, name.value)) ok.textContent = '저장됐어요'; };
@@ -580,7 +582,7 @@ function memoSheet(d, i) {
 }
 function dropTrip(t) { // 지운 직후에는 알림의 [되돌리기]로 그대로 살릴 수 있다
   if (!confirm(`'${t.name}' 여행을 ${linked() && !solo(t.id) ? me ? '내 계정에서' : '연결된 내 기기 모두에서' : '이 기기에서'} 삭제할까요?${isTeam(t) || t.room && !linked() ? ' 일행의 일정은 그대로 남아요.' : ''}`)) return;
-  const old = state.trips.find(x => x.id === t.id); if (!old) return; disconnect(t.id); hubDrop(t.id); state.trips = state.trips.filter(x => x.id !== t.id); persist(); if (sheet.open) sheet.close(); if (route[0] === 'home') render(); else back('');
+  const old = state.trips.find(x => x.id === t.id); if (!old) return; disconnect(t.id); hubDrop(t.id); flTripGone(t.id); state.trips = state.trips.filter(x => x.id !== t.id); persist(); if (sheet.open) sheet.close(); if (route[0] === 'home') render(); else back('');
   toast(`'${t.name.slice(0, 20)}' 삭제했어요`, ['되돌리기', () => { if (!state.trips.some(x => x.id === old.id)) { state.trips.push(old); hubSet(old); persist(); } if (route[0] === 'home') render(); toast('되돌렸어요'); }]);
 }
 const tripDel = t => h('button', { class: 'tdel', 'aria-label': `${t.name} 여행 삭제`, title: '여행 삭제', onclick: e => { e.stopPropagation(); dropTrip(t); } }, '×');
@@ -631,7 +633,7 @@ const LOCAL = /^(localhost|127\.|192\.168\.|10\.|$)/.test(location.hostname);
 const localNote = () => LOCAL && h('p', { class: 'err' }, '지금은 인터넷에 올리지 않은 상태라 링크를 눌러서는 열리지 않아요. 앱을 게시한 뒤에 보낸 링크라야 일행이 열 수 있어요.');
 function shareSheet() {
   const t = curTrip(); if (!syncOn()) return copySheet(); if (loginOn()) return teamSheet();
-  const copy = h('button', { class: 'opt', onclick: copySheet }, '지금 일정만 사본으로 보내기');
+  const copy = copyOpts();
   if (!t.room) return openSheet(h('h2', {}, 'Together'), h('p', {}, '링크로 들어온 일행과 일정, 체크리스트, 가계부를 실시간으로 함께 써요. 누가 고치면 모두의 화면에 바로 반영됩니다.'), h('p', {}, '내용은 암호화해서 공유 서버에 올라가요. 링크를 가진 사람은 누구나 보고 고칠 수 있으니 일행에게만 보내 주세요.'),
     h('button', { class: 'cta', onclick: () => { curTrip().room = newSecret(); save(); shareSheet(); } }, '실시간 공유 시작'), copy);
   const url = baseUrl() + '#r=' + t.room, box = h('textarea', { id: 'shareUrl', rows: 2, readonly: true, 'aria-label': '초대 링크' }); box.value = url;
@@ -674,7 +676,7 @@ async function fromHash() {
 sheet.addEventListener('close', () => setTimeout(() => { if (later && !sheet.open) render(); }));
 addEventListener('hashchange', onRoute);
 Object.assign(SCREENS, EXTRA_SCREENS);
-onRoute(); hubOpen(); moveNotice();
+onRoute(); hubOpen(); moveNotice(); flLoad();
 // 새 버전을 받으면 알린다. 처음 설치할 때는 알리지 않고, 입력창이나 다른 알림이 떠 있으면 끝난 뒤에 보여 준다.
 function newVersion() { if (document.hidden || sheet.open || !$('#toast').hidden) return setTimeout(newVersion, 1000); toast('버전이 업데이트됐어요!', ['새로고침', () => location.reload()]); }
 if ('serviceWorker' in navigator && isSecureContext) {

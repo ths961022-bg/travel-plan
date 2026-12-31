@@ -143,7 +143,7 @@ async function sendLink(url, title) {
   const box = $('#shareUrl'); box.value = url; try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요. 일행에게 붙여넣어 보내 주세요.'); } catch { box.hidden = false; box.select(); toast('자동 복사가 막혔어요. 선택된 링크를 직접 복사해 주세요.'); }
 }
 async function teamSheet() {
-  const t = curTrip(), copy = h('button', { class: 'opt', onclick: copySheet }, '지금 일정만 사본으로 보내기');
+  const t = curTrip(), copy = copyOpts();
   if (!signed()) return openSheet(h('h2', {}, 'Together'), h('p', {}, '로그인하면 일행을 초대해 이 여행을 같이 고칠 수 있어요. 초대할 여행만 보이고, 내 다른 여행은 보이지 않아요.'), googleBtn('Google로 로그인'), copy);
   const box = h('textarea', { id: 'shareUrl', rows: 3, readonly: true, hidden: true, 'aria-label': '초대 링크' }), body = h('div', { id: 'crew' }), id = t.id;
   const lead = (kids, mine) => [h('h2', {}, 'Together'), ...(mine ? [h('button', { class: 'cta', id: 'invite', onclick: kids.invite }, '초대 링크 보내기'), h('p', { class: 'under' }, '받은 일행이 로그인하고 참여하면 같이 고칠 수 있어요.')] : [h('p', {}, '초대는 이 여행을 만든 사람이 할 수 있어요.')]), box];

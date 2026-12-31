@@ -18,7 +18,7 @@ async function seal(key, name, obj) {
   const all = new Uint8Array(12 + c.length); all.set(iv); all.set(c, 12); return b64(all);
 }
 async function unseal(key, name, d) { const a = unb64(d); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: a.slice(0, 12), additionalData: new TextEncoder().encode(name) }, key, a.slice(12)))); }
-const metaOf = t => ({ id: t.id, name: t.name, start: t.start, days: t.days, cities: t.cities, u: t.u });
+const metaOf = t => ({ id: t.id, name: t.name, start: t.start, days: t.days, cities: t.cities, u: t.u, ...(t.bud != null ? { bud: t.bud } : {}) });
 
 async function connect(t) {
   if (!syncOn() || !t.room || conns.get(t.id)?.secret === t.room) return;

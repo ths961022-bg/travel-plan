@@ -60,7 +60,7 @@ const EXTRA_SCREENS = {
   },
   cost(t) {
     return [[bar(upTo(t), h('span', { class: 't' }, h('b', {}, '가계부'))), h('div', { class: 'scroll' }, h('section', { class: 'prep', 'aria-label': '가계부' },
-      h('div', { class: 'ph' }, h('h2', {}, svg('M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9.500v5m12-5v5'), '지출내역'), h('button', { class: 'pill sm blue', onclick: () => costSheet() }, '지출 추가')), costLive(t)))]];
+      h('div', { class: 'ph' }, h('h2', {}, svg('M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9.500v5m12-5v5'), '지출내역'), h('button', { class: 'pill sm mob', onclick: calcSheet }, '환율 계산'), h('button', { class: 'pill sm blue', onclick: () => costSheet() }, '지출 추가')), costLive(t)))]];
   }
 };
 function putChecks(names) { const T = curTrip(); let o = Math.max(0, ...ex(T, 'check').map(i => i.order)); names.forEach(n => putItem(T, null, { cat: 'check', name: n, done: false, order: ++o })); persist(); swapLive(); }
@@ -100,7 +100,7 @@ function costLive(t) {
   const head = (name, l, g) => name && (wide.matches ? h('tr', { class: 'cg', 'data-g': g }, h('td', { colspan: 2 }, name, h('span', {}, `${l.length}건`)), h('td', { class: 'num' }, won(sum(l))), h('td', { colspan: 3 })) : h('div', { class: 'cg', 'data-g': g }, h('span', {}, name), h('b', {}, won(sum(l)))));
   const rows = groups.map(([name, l], g) => [head(name, l, g), l.map(i => row(i, g))]), search = costFind != null && h('input', { class: 'cfind', type: 'search', value: costFind, placeholder: '장소, 상세, 메모', 'aria-label': '지출 찾기', oninput: e => { costFind = e.target.value; costHide(); } });
   setTimeout(costHide);
-  return h('div', { class: 'live' }, h('div', { class: 'cv' }, h('div', { class: 'cvs', role: 'group', 'aria-label': '보기' }, Object.entries(VIEWS).map(([k, [n, d]]) => h('button', { 'aria-pressed': String(k === costView), onclick: () => pick(k) }, svg(d), n))),
+  return h('div', { class: 'live' }, !wide.matches && budBox(t, sum(all)), h('div', { class: 'cv' }, h('div', { class: 'cvs', role: 'group', 'aria-label': '보기' }, Object.entries(VIEWS).map(([k, [n, d]]) => h('button', { 'aria-pressed': String(k === costView), onclick: () => pick(k) }, svg(d), n))),
       h('div', { class: 'cvt' }, costView === 'all' && all.length > 0 && costFind == null && h('div', { class: 'call' }, h('button', { disabled: on === all.length, onclick: () => costAll(true) }, '전체 체크'), h('button', { disabled: !on, onclick: () => costAll(false) }, '전체 해제')), search, h('button', { class: 'ico', 'aria-label': '지출 찾기', title: '찾기', 'aria-pressed': String(costFind != null), onclick: () => { costFind = costFind == null ? '' : null; redraw(); $('.cfind')?.focus(); } }, svg(ICON.search)),
         h('button', { class: 'csort', title: '정렬 바꾸기', onclick: () => { costSort = { new: 'old', old: 'big', big: 'new' }[costSort]; redraw(); } }, svg('M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4'), { new: '최근 날짜순', old: '오래된 순', big: '큰 금액순' }[costSort]))),
     wide.matches ? h('div', { class: 'ctw' }, h('table', { class: 'tbl cost' }, h('thead', {}, h('tr', {}, COLS.map(([n, d]) => h('th', {}, h('span', {}, svg(d), n))))), h('tbody', {}, costView === 'all' && costQuick(t), rows))) : rows,
@@ -120,8 +120,8 @@ function swapLive(fresh) {
 let later = false;
 function remoteRender(t) {
   rebase();
-  if (route[0] !== 'home' && route[1] !== t.id) return;
+  if (!['home', 'been'].includes(route[0]) && route[1] !== t.id) return;
   if (busyEdit() || drag) { later = true; return; }
   if ($('#sheet').open) { later = true; if (EXTRA_SCREENS[route[0]]) swapLive(); return; }
-  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'edit', 'map', 'set', 'book', 'copy', 'hub', 'home'].includes(route[0])) render(); else drawMap();
+  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'edit', 'map', 'set', 'book', 'copy', 'hub', 'paper', 'home', 'been'].includes(route[0])) render(); else drawMap();
 }
