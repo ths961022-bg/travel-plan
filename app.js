@@ -151,6 +151,7 @@ function fitMap() {
   map.fit(pts, wide.matches ? Math.min(70, mapEl.offsetHeight / 5) : Math.min(60, mapEl.offsetHeight / 5), 15);
 }
 function focusPlace(i) {
+  hold = Date.now() + 900; // 핀을 눌러 목록이 움직이는 동안은 지도가 따라가지 않는다
   focusId = i.id; drawMap(); if (wide.matches) sideDays(curTrip());
   const c = document.querySelector(`[data-pc="${i.id}"]`) || document.querySelector(`[data-it="${i.id}"]`);
   c?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
@@ -241,14 +242,23 @@ function jump(d) {
   markDay(); sideDays(curTrip()); drawMap();
 }
 // 일정을 넘기면 지도도 그 날로 바뀐다.
-let hold = 0, spyT, editDay = null;
+let hold = 0, spyT, editDay = null, folT = 0;
+// 휴대폰: 목록을 넘기면 지도가 보고 있는 장소를 따라간다. 그 날의 첫 장소에서는 하루 전체를 보여 준다.
+function follow() {
+  folT = 0; const s = $('.scroll'), strip = $('.strip'); if (!s || !strip || !map || wide.matches || Date.now() < hold || !['trip', 'view'].includes(route[0])) return;
+  const top = strip.getBoundingClientRect().bottom, box = s.getBoundingClientRect().bottom, left = s.scrollHeight - s.clientHeight - s.scrollTop, line = Math.max(top + 90, box - 40 - left); // 맨 아래에서는 마지막 장소까지 닿게 한다
+  const l = places(curTrip(), day).filter(x => hasLoc(x.i)).map(x => x.i), on = l.filter(i => { const e = s.querySelector(`[data-it="${i.id}"]`); return e && e.getBoundingClientRect().top <= line; }).pop();
+  if (!on || on === l[0]) { if (focusId) { focusId = null; fitKey = ''; drawMap(); } return; }
+  if (on.id === focusId) return; const first = !focusId; focusId = on.id; if (first && map.getZoom() < 14) map.jump(on, 14); else map.glide(on); drawPins(); // 처음 따라갈 때만 동네가 보이게 확대하고, 그 뒤에는 손으로 맞춘 배율을 지킨다
+}
 function spy() {
+  folT ||= setTimeout(follow, 80);
   clearTimeout(spyT); spyT = setTimeout(() => {
     if (Date.now() < hold || !['trip', 'view', 'edit'].includes(route[0]) || !$('.scroll')) return;
     const s = $('.scroll'), y = s.scrollTop + ($('.strip')?.offsetHeight || 0) + 60;
     let d = 0; document.querySelectorAll('[data-day]').forEach(e => { if (e.offsetTop <= y) d = +e.dataset.day; });
     if (s.scrollTop > 0 && s.scrollTop + s.clientHeight >= s.scrollHeight - 2 && !places(curTrip(), d).length) return;
-    if (d !== day) { day = d; focusId = null; markDay(); sideDays(curTrip()); drawMap(); }
+    if (d !== day) { day = d; focusId = null; markDay(); sideDays(curTrip()); drawMap(); } follow();
   }, 120);
 }
 

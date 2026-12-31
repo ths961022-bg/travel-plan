@@ -16,12 +16,19 @@ class TripMap {
   constructor(el) {
     this.el = el; this.g = new google.maps.Map(el, { center: { lat: 36.3, lng: 127.9 }, zoom: 5, disableDefaultUI: true, gestureHandling: 'greedy', clickableIcons: false, keyboardShortcuts: false });
     this.line = new google.maps.Polyline({ map: this.g, path: [], clickable: false, strokeOpacity: 0, icons: [{ icon: { path: 'M 0,-1 0,1', strokeColor: '#555', strokeOpacity: 1, strokeWeight: 2, scale: 2 }, offset: '0', repeat: '9px' }] });
+    el.addEventListener('pointerdown', () => cancelAnimationFrame(this.gl), true);
   }
   on(name, f) { this.g.addListener(name, f); }
   getZoom() { return this.g.getZoom(); }
   project(p) { const w = toWorld(p), k = 2 ** this.getZoom(); return { x: w.x * k, y: w.y * k }; }
-  jump(p, zoom) { this.g.moveCamera({ center: { lat: p.lat, lng: p.lng }, zoom }); }
+  jump(p, zoom) { cancelAnimationFrame(this.gl); this.g.moveCamera({ center: { lat: p.lat, lng: p.lng }, zoom }); }
   ease(p, zoom) { if (zoom && zoom !== this.getZoom()) this.jump(p, zoom); else this.g.panTo({ lat: p.lat, lng: p.lng }); }
+  glide(p) { // 확대 정도는 그대로 두고 부드럽게 옮긴다. 아주 멀면 바로 옮긴다. 손으로 지도를 만지면 멈춘다
+    cancelAnimationFrame(this.gl); const c = this.g.getCenter(); if (!c || matchMedia('(prefers-reduced-motion:reduce)').matches || Math.hypot(toWorld(p).x - toWorld({ lat: c.lat(), lng: c.lng() }).x, toWorld(p).y - toWorld({ lat: c.lat(), lng: c.lng() }).y) * 2 ** this.getZoom() > 3 * this.el.offsetWidth) return this.g.moveCamera({ center: { lat: p.lat, lng: p.lng } });
+    const a = toWorld({ lat: c.lat(), lng: c.lng() }), b = toWorld(p), t0 = performance.now();
+    const step = now => { const k = Math.min(1, Math.max(0, (now - t0) / 350)), e = 1 - (1 - k) ** 3; this.g.moveCamera({ center: k === 1 ? { lat: p.lat, lng: p.lng } : fromWorld({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }) }); if (k < 1) this.gl = requestAnimationFrame(step); };
+    this.gl = requestAnimationFrame(step);
+  }
   fit(ps, pad, maxZoom) {
     const w = ps.map(toWorld), xs = w.map(p => p.x), ys = w.map(p => p.y), a = [Math.min(...xs), Math.min(...ys)], b = [Math.max(...xs), Math.max(...ys)], room = v => Math.max(40, v - 2 * pad);
     const zoom = Math.max(2, Math.floor(Math.min(maxZoom, Math.log2(room(this.el.offsetWidth) / (b[0] - a[0] || 1e-9)), Math.log2(room(this.el.offsetHeight) / (b[1] - a[1] || 1e-9)))));
