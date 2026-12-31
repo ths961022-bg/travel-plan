@@ -1,6 +1,6 @@
 'use strict';
 /* PC 편집 도구: 되돌리기, 여러 개 선택, 바로 고치기, 붙여넣기, 장소 찾기 끌어 넣기, 단축키 */
-const BUSY = '.board input,.board textarea,.board select,#side input:not([type=checkbox]),.costq input,.costq select,.cfind', busyEdit = () => !!document.activeElement?.matches(wide.matches ? BUSY : '.nmin');
+const BUSY = '.board input,.board textarea,.board select,#side input:not([type=checkbox]),.costq input,.costq select,.cfind', busyEdit = () => !!document.activeElement?.matches(wide.matches ? BUSY : '.nmin,.vform input,.vform select');
 document.addEventListener('focusout', () => setTimeout(() => { if (later && !$('#sheet').open && !busyEdit()) EXTRA_SCREENS[route[0]] ? (later = false, swapLive()) : render(); }));
 
 // 화면을 다시 그려도 쓰던 글과 커서를 남긴다. (다른 탭에 다녀오거나 일행이 고쳤을 때)

@@ -1,7 +1,7 @@
 'use strict';
 /* 항공편·체크리스트·가계부 */
 // talk은 없앤 일행톡, member는 없앤 정산의 옛 기록이다. 화면에 내지 않지만 지우지 않고, 장소로 잘못 읽지 않게 남겨 둔다.
-const EXTRA = new Set(['check', 'cost', 'talk', 'member']);
+const EXTRA = new Set(['check', 'cost', 'talk', 'member', 'book']);
 const CURS = { KRW: '원', JPY: '엔', USD: '미국 달러', EUR: '유로', CNY: '위안', TWD: '대만 달러', HKD: '홍콩 달러', MOP: '마카오 파타카', THB: '밧', VND: '동', SGD: '싱가포르 달러', MYR: '링깃', PHP: '페소', IDR: '루피아', GBP: '파운드', CHF: '스위스 프랑', CZK: '코루나', HUF: '포린트', TRY: '리라', AUD: '호주 달러', NZD: '뉴질랜드 달러', CAD: '캐나다 달러' };
 const COST = { food: '식비', move: '교통', stay: '숙소', shop: '쇼핑', see: '관광', air: '항공', etc: '기타' };
 const BASIC = ['여권', '항공권·탑승권', '숙소 예약 확인서', '여행자 보험', '현지 돈·해외 결제 카드', '유심·이심', '휴대폰 충전기', '보조배터리', '어댑터', '상비약', '세면도구', '갈아입을 옷'];
@@ -11,9 +11,9 @@ const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; 
 function putItem(t, i, v) { const x = i && t.items.find(y => y.id === i.id); if (x) { Object.assign(x, v, { u: tick(x) }); delete x.del; return x; } const n = { id: uid(), day: 0, order: 0, name: '', time: '', memo: '', ...v, u: Date.now() }; t.items.push(n); return n; }
 function dropItem(t, id) { const k = t.items.findIndex(x => x.id === id); if (k >= 0) t.items[k] = { id, del: 1, u: tick(t.items[k]) }; }
 function extraPills(t) {
-  const c = ex(t, 'check'), sum = total(t);
+  const c = ex(t, 'check'), sum = total(t), n = bookings(t).filter(hasBook).length;
   return [h('button', { class: 'pill', onclick: () => bookSheet(day) }, '+ 항공권·숙소'),
-    h('button', { class: 'pill mob', onclick: () => go('check/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '')), h('button', { class: 'pill mob', onclick: () => go('cost/' + t.id) }, '가계부' + (sum ? ' ' + won(sum) : ''))];
+    h('button', { class: 'pill mob', onclick: () => go('check/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '')), h('button', { class: 'pill mob', onclick: () => go('cost/' + t.id) }, '가계부' + (sum ? ' ' + won(sum) : '')), h('button', { class: 'pill mob', onclick: () => go('book/' + t.id) }, '예약' + (n ? ' ' + n : ''))];
 }
 /* 항공편 */
 /* 가계부 */
@@ -123,5 +123,5 @@ function remoteRender(t) {
   if (route[0] !== 'home' && route[1] !== t.id) return;
   if (busyEdit() || drag) { later = true; return; }
   if ($('#sheet').open) { later = true; if (EXTRA_SCREENS[route[0]]) swapLive(); return; }
-  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'edit', 'map', 'set', 'home'].includes(route[0])) render(); else drawMap();
+  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'edit', 'map', 'set', 'book', 'home'].includes(route[0])) render(); else drawMap();
 }
