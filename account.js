@@ -204,7 +204,7 @@ async function joinTeam(s) {
 }
 
 /* ---------- 일정만 보기 ---------- */
-const VIEW_KEYS = ['id', 'cat', 'day', 'order', 'name', 'time', 'from', 'to', 'end', 'lat', 'lng'];
+const VIEW_KEYS = ['id', 'cat', 'day', 'order', 'name', 'time', 'from', 'to', 'end', 'fa', 'ta', 'lat', 'lng'];
 const viewOf = t => ({ name: t.name, start: t.start, days: t.days, cities: t.cities, items: live(t).filter(i => isPlace(i) || i.cat === 'flight').sort((a, b) => a.day - b.day || a.order - b.order || (a.id < b.id ? -1 : 1)).map(i => Object.fromEntries(VIEW_KEYS.filter(k => i[k] != null && i[k] !== '').map(k => [k, i[k]]))) });
 const viewBody = async (t, secret, p, u = 0) => ({ r: p.slice(6), u: Math.max(Date.now(), u + 1), d: await seal(await viewKey(secret), 'view', viewOf(t)) });
 // 고치거나 받은 내용이 있으면 잠시 뒤 사본을 맞춘다. 이미 같으면 쓰지 않는다.
@@ -243,7 +243,7 @@ function viewScreen(t) {
     const x = dt(t.start, d), list = dayItems(t, d), out = []; let no = 0, prev = null;
     list.forEach((i, k) => {
       const air = i.cat === 'flight', num = h('span', { class: 'no' + (air ? ' air' : ''), style: air ? '' : catColor(i.cat) }, air ? svg(ICON.plane) : String(++no)), sub = air ? flightLine(i) || '항공편' : [i.time, CATS[i.cat][0]].filter(Boolean).join(' · ');
-      if (!air) { if (prev && hasLoc(prev) && hasLoc(i)) out.push(h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기' }, dist(prev, i))); prev = i; }
+      if (air) { const a = airLink(t, i, prev); if (a.from) out.push(legLink(a.from)); prev = a.prev; } else { if (prev && hasLoc(prev) && hasLoc(i)) out.push(h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기' }, dist(prev, i))); prev = i; }
       const text = [h('b', {}, i.name), h('small', {}, sub)], card = kids => air ? h('div', { class: 'card' }, kids) : h('button', { class: 'card', 'aria-label': `${i.name} 보기`, onclick: () => viewPlace(i) }, kids);
       out.push(pc ? h('div', { class: 'it', 'data-it': i.id }, card([num, h('span', { class: 'tx' }, text)])) : h('div', { class: 'it' + (k ? '' : ' first') + (k === list.length - 1 ? ' last' : ''), 'data-it': i.id }, num, card(text)));
     });

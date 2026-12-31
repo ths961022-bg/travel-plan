@@ -16,7 +16,7 @@ function drawTop(t) {
 
 /* 일정판: 날짜마다 한 칸, 끌어서 순서와 날짜를 바꾼다. */
 let boardAt = {};
-function boardItem(t, i, no, prev) {
+function boardItem(t, i, no, prev, to = i) { // to: 거리를 잴 곳. 항공편은 공항이다
   if (i.id === editId) return editRow(i);
   const plain = i.cat === 'memo', air = i.cat === 'flight', name = plain ? '메모' : i.name;
   const el = h('div', { class: `it ${plain ? 'memoit' : ''}${selIds.has(i.id) ? ' sel' : ''}`, 'data-it': i.id, draggable: 'true', ...glow(i.id), ondragstart: e => { if (!selIds.has(i.id)) { selIds = new Set([i.id]); focusId = null; sideDays(curTrip()); } drag = { ids: [...selIds] }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', name); setTimeout(() => document.querySelectorAll('.board .it').forEach(x => x.classList.toggle('drag', selIds.has(x.dataset.it)))); }, ondragend: endDrag, oncontextmenu: e => itemMenu(e, i) },
@@ -24,13 +24,13 @@ function boardItem(t, i, no, prev) {
       !plain && h('span', { class: 'no' + (air ? ' air' : ''), style: air ? '' : catColor(i.cat) }, air ? svg(ICON.plane) : String(no)),
       h('span', { class: 'tx' }, plain ? h('span', { class: 'm' }, links(i.memo, true)) : [h('b', {}, i.name), h('small', {}, air ? flightLine(i) || '항공편' : [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, links(i.memo, true))])),
     h('button', { class: 'del pen', 'aria-label': `${name} 바로 고치기`, title: '바로 고치기', onclick: () => startEdit(i) }, '✎'), h('button', { class: 'del', 'aria-label': `${name} 삭제`, title: '삭제', onclick: () => remove(i, name) }, '×'));
-  return [prev && h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기', 'aria-label': `${prev.name}에서 ${i.name}까지 직선 ${dist(prev, i)}, 길찾기` }, dist(prev, i)), el];
+  return [prev && h('a', { class: 'dist', href: routeUrl(prev, to), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기', 'aria-label': `${prev.name}에서 ${to.name}까지 직선 ${dist(prev, to)}, 길찾기` }, dist(prev, to)), el];
 }
 function boardScreen(t) {
   const now = todayIdx(t), board = h('div', { class: 'board', onscroll: () => { boardAt = { id: t.id, x: board.scrollLeft, y: board.scrollTop }; } });
   for (let d = 0; d < dayCount(t); d++) {
     const x = dt(t.start, d), list = dayItems(t, d), out = []; let no = 0, prev = null;
-    for (const i of list) { const p = isPlace(i); if (p) no++; out.push(boardItem(t, i, no, p && prev && hasLoc(prev) && hasLoc(i) && prev)); if (p) prev = i; }
+    for (const i of list) { if (i.cat === 'flight') { const a = airLink(t, i, prev); out.push(boardItem(t, i, no, a.from?.[0], a.from?.[1])); prev = a.prev; continue; } const p = isPlace(i); if (p) no++; out.push(boardItem(t, i, no, p && prev && hasLoc(prev) && hasLoc(i) && prev)); if (p) prev = i; }
     const items = h('div', { class: 'items' }, out, !list.length && h('p', { class: 'nil' }, '아직 일정이 없어요'));
     board.append(h('section', { class: 'day', 'data-day': d, ...dropZone(d, items) },
       h('div', { class: 'dh', draggable: 'true', oncontextmenu: e => dayMenu(e, d), ondragstart: e => { drag = { day: d }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', `day ${d + 1}`); }, ondragend: endDrag }, h('button', { class: 'd', title: '누르면 이 날의 지도, 끌면 다른 날과 맞바꾸기', onclick: () => jump(d) }, h('b', {}, `day ${d + 1}`), h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘'), h('small', {}, no ? no + '곳' : '')), h('button', { class: 'dots', 'aria-label': `day ${d + 1} 메뉴`, onclick: e => dayMenu(e, d) }, '⋯'), dayDel(d)), items, quickIn(d),

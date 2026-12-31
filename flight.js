@@ -21,7 +21,7 @@ async function findFlights(no, date) {
   try { j = await r.json(); } catch { /* 아래에서 안내한다 */ }
   if (!r.ok || !Array.isArray(j)) throw Error(FERR[j?.error] || '조회 서버에 문제가 있어요. 잠시 뒤 다시 하거나 직접 입력해 주세요.');
   const list = j.filter(f => { const d = when(f.departure)[0]; return !d || d === date; })
-    .map(f => { const [d1, time] = when(f.departure), [d2, end] = when(f.arrival); return { from: spot(f.departure), to: spot(f.arrival), time, end, days: d1 && d2 ? Math.round((Date.parse(d2) - Date.parse(d1)) / 864e5) : 0, term: String(f.departure?.terminal || '').slice(0, 10), airline: AIRLINE[no[0]] || String(f.airline?.name || '').slice(0, 40) }; })
+    .map(f => { const [d1, time] = when(f.departure), [d2, end] = when(f.arrival); return { from: spot(f.departure), to: spot(f.arrival), fa: f.departure?.airport?.iata, ta: f.arrival?.airport?.iata, time, end, days: d1 && d2 ? Math.round((Date.parse(d2) - Date.parse(d1)) / 864e5) : 0, term: String(f.departure?.terminal || '').slice(0, 10), airline: AIRLINE[no[0]] || String(f.airline?.name || '').slice(0, 40) }; })
     .filter(f => f.from || f.to || f.time);
   if (!list.length) throw Error('이 날짜의 항공편을 찾지 못했어요. 편명과 날짜를 확인하거나 직접 입력해 주세요.');
   return list;
@@ -60,12 +60,16 @@ function flightForm(d, i) {
   const sel = h('select', {}, [...Array(dayCount(t)).keys()].map(k => { const x = dt(t.start, k); return h('option', { value: k, selected: k === (i?.day ?? d) }, `day ${k + 1} · ${md(x)}/${wd(x)}`); }));
   const msg = h('p', { class: 'err', role: 'status' }), picks = h('div', {});
   const say = (m, ok) => { msg.textContent = m; msg.classList.toggle('ok', !!ok); };
+  // 공항 코드는 불러왔거나 저장한 글을 그대로 둔 동안만 믿고, 고치면 적은 이름으로 다시 찾는다.
+  let codes = { from: [i?.from, i?.fa], to: [i?.to, i?.ta] }; const codeOf = (k, x) => airCode(x.value, codes[k][0] === x.value ? codes[k][1] : '');
+  const where = h('p', { class: 'fine', id: 'airNote', role: 'status' }), note = () => { const bad = [['from', from], ['to', to]].filter(([k, x]) => x.value.trim() && !codeOf(k, x)).map(([, x]) => `'${x.value.trim()}'`); where.textContent = bad.length ? `${bad.join(', ')} 공항은 위치를 몰라서 지도에 나오지 않아요. 간사이나 KIX처럼 공항 이름이나 코드로 적어 보세요.` : '여행지 쪽 공항이 지도에 나오고 일정과 이어져요.'; };
+  from.oninput = to.oninput = note; note();
   let auto = '', last = null; // 직전 조회가 메모에 적은 줄과 칸에 채운 값
   const wipeMemo = () => { if (auto) memo.value = memo.value.split('\n').filter(x => x !== auto).join('\n'); auto = ''; };
   // 다른 편명이나 날짜를 찾을 때 앞 항공편의 값이 남아 잘못 저장되지 않게 비운다. 직접 고친 칸은 둔다.
-  const wipe = of => { if (!last || last.of === of) return; [from, to, time, end].forEach((x, k) => { if (x.value === last.v[k]) x.value = ''; }); wipeMemo(); last = null; };
+  const wipe = of => { if (!last || last.of === of) return; [from, to, time, end].forEach((x, k) => { if (x.value === last.v[k]) x.value = ''; }); note(); wipeMemo(); last = null; };
   const fill = (f, no) => {
-    name.value = `${f.airline} ${no.join('')}`.trim(); from.value = f.from; to.value = f.to; time.value = f.time; end.value = f.end; picks.replaceChildren();
+    name.value = `${f.airline} ${no.join('')}`.trim(); from.value = f.from; to.value = f.to; time.value = f.time; end.value = f.end; picks.replaceChildren(); codes = { from: [f.from, f.fa], to: [f.to, f.ta] }; note();
     wipeMemo(); last = { of: no.join('') + sel.value, v: [f.from, f.to, f.time, f.end] };
     auto = [f.term && `출발 터미널 ${f.term}`, f.days > 0 && (f.days === 1 ? '다음 날 도착' : `${f.days}일 뒤 도착`), f.days < 0 && '현지 날짜로 전날 도착'].filter(x => x && !memo.value.includes(x)).join(', ');
     memo.value = [memo.value.trim(), auto].filter(Boolean).join('\n').slice(0, 1000);
@@ -86,10 +90,12 @@ function flightForm(d, i) {
   } }, '불러오기');
   return [h('label', {}, '편명', name), h('label', {}, '출발 날짜', sel), FURL && [load, msg, picks,
     h('p', { class: 'src' }, h('a', { href: 'https://aerodatabox.com', target: '_blank', rel: 'noopener noreferrer' }, '항공편 정보: AeroDataBox'))],
-    h('div', { class: 'g2' }, h('label', {}, '출발지', from), h('label', {}, '도착지', to)), h('div', { class: 'g2' }, h('label', {}, '출발 시각', time), h('label', {}, '도착 시각', end)), h('label', {}, '메모', memo),
+    h('div', { class: 'g2' }, h('label', {}, '출발지', from), h('label', {}, '도착지', to)), where, h('div', { class: 'g2' }, h('label', {}, '출발 시각', time), h('label', {}, '도착 시각', end)), h('label', {}, '메모', memo),
     h('div', { class: i ? 'g2' : '' }, i && h('button', { class: 'cta gray', onclick: () => remove(i, i.name) }, '삭제'), h('button', { class: 'cta', onclick: () => {
-      const T = curTrip(), v = { cat: 'flight', name: name.value.trim(), from: from.value.trim(), to: to.value.trim(), time: time.value, end: end.value, memo: memo.value.trim(), day: +sel.value };
+      const T = curTrip(), v = { cat: 'flight', name: name.value.trim(), from: from.value.trim(), to: to.value.trim(), time: time.value, end: end.value, memo: memo.value.trim(), day: +sel.value, fa: codeOf('from', from), ta: codeOf('to', to) };
+      for (const [k, c] of [['from', v.fa], ['to', v.ta]]) if (v[k].toUpperCase() === c && AIRPORT[c]) v[k] = AIRPORT[c]; // 코드로 적으면 이름으로 바꿔 둔다
       if (!v.name) return toast('편명을 입력하세요');
       if (!i || i.day !== v.day) { const o = dayItems(T, v.day), n = v.time ? o.find(x => x.time && x.time > v.time) : null; v.order = n ? n.order - .5 : v.time && o.length && !o.some(x => x.time) ? o[0].order - 1 : nextOrder(T, v.day); }
-      putItem(T, i, v); sheet.close(); save(); } }, '저장'))];
+      const x = putItem(T, i, v), was = i && [i.from, i.to].join(), l = airStops(T, x); sheet.close(); save();
+      if (route[0] === 'trip' && day !== v.day) jump(v.day); if (l.length && was !== [x.from, x.to].join()) toast(`${l.map(e => e.i.name).join(', ')}을 지도에 표시했어요`); } }, '저장'))];
 }

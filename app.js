@@ -9,7 +9,7 @@ const CATS = {
   stay: ['숙소', '--stay', 'M5 21V4h14v17M3 21h18M9 8h2m2 0h2M9 12h2m2 0h2m-5 9v-4h4v4'], shop: ['쇼핑', '--see', 'M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2'],
   move: ['교통', '--see', 'M7 4h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 11h14M8 21l1.500-4m6.500 4-1.500-4']
 };
-const catColor = c => `--c:var(${(CATS[c] || CATS.see)[1]})`;
+const catColor = c => c === 'air' ? '--c:var(--blue)' : `--c:var(${(CATS[c] || CATS.see)[1]})`;
 const ICON = { jet: 'M21 16v-2l-8-5V3.500a1.500 1.500 0 0 0-3 0V9l-8 5v2l8-2.500V19l-2 1.500V22l3.500-1 3.500 1v-1.500L13 19v-5.500z', back: 'M20 12H4m7-7-7 7 7 7', share: 'M12 15V3m-4 4 4-4 4 4M4 13v7h16v-7', map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14',
   menu: 'M4 6h16M4 12h16M4 18h16', plane: 'M3 13l18-9-6 17-4-7zM11 14l10-10', down: 'M5 9l7 7 7-7', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm5-2 5 5', route: 'M9 21V9h9m-4-4 4 4-4 4M9 9V4',
   locate: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 2v5m0 10v5M2 12h5m10 0h5', grip: 'M5 9h14M5 15h14', expand: 'M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7', up: 'M6 15l6-6 6 6' };
@@ -45,7 +45,7 @@ function clean(t) {
       const o = { id: i.id, u: stamp(i.u) }; if (i.del) return { ...o, del: 1 };
       const cat = ['memo', 'flight'].includes(i.cat) || EXTRA.has(i.cat) || Object.hasOwn(CATS, i.cat) ? i.cat : 'see';
       Object.assign(o, { cat, day: Math.min(59, Math.max(cat === 'cost' ? -1 : 0, Math.trunc(num(i.day)))), order: num(i.order), name: str(i.name, 100) || '이름 없음', time: hm(i.time), memo: str(i.memo, 1000) });
-      if (cat === 'flight') Object.assign(o, { from: str(i.from, 30), to: str(i.to, 30), end: hm(i.end) });
+      if (cat === 'flight') Object.assign(o, { from: str(i.from, 30), to: str(i.to, 30), end: hm(i.end), ...(/^[A-Z]{3}$/.test(i.fa) ? { fa: i.fa } : {}), ...(/^[A-Z]{3}$/.test(i.ta) ? { ta: i.ta } : {}) }); // fa, ta: 출발·도착 공항 코드
       if (cat === 'check') o.done = !!i.done;
       if (cat === 'talk') Object.assign(o, { by: id(i.by), at: stamp(i.at) });
       if (cat === 'cost') Object.assign(o, { amt: Math.max(0, num(i.amt)), cur: Object.hasOwn(CURS, i.cur) ? i.cur : 'KRW', rate: num(i.rate) > 0 ? i.rate : 1, type: Object.hasOwn(COST, i.type) ? i.type : 'etc', payer: id(i.payer), who: (Array.isArray(i.who) ? i.who : []).map(id).filter(Boolean).slice(0, 50), date: ymd(i.date), detail: str(i.detail, 100), done: !!i.done });
@@ -88,7 +88,7 @@ function routeUrl(a, b) {
   if (inKorea(b)) return `https://map.kakao.com/link/to/${encodeURIComponent(b.name.replace(/[,/]/g, ' '))},${b.lat},${b.lng}`;
   return 'https://www.google.com/maps/dir/?api=1' + (a ? `&origin=${a.lat},${a.lng}` : '') + `&destination=${b.lat},${b.lng}`;
 }
-function prevOf(t, i) { const p = places(t, i.day).map(x => x.i).filter(hasLoc); return p[p.findIndex(x => x.id === i.id) - 1]; }
+function prevOf(t, i) { const p = stops(t, i.day).filter(x => hasLoc(x.i)), q = p[p.findIndex(x => x.i.id === i.id) - 1]; return q?.air === 'dep' ? undefined : q?.i; }
 
 /* ---------- 지도 ---------- */
 let map, mapReady = false, marks = [], fitKey = '', focusId = null, meMark;
@@ -126,6 +126,7 @@ function drawPins() {
     const at = k => ps.reduce((a, p) => a + p.i[k], 0) / ps.length;
     mark({ lat: at('lat'), lng: at('lng') }, groupLabel(ps.map(p => p.no)), i.cat, false, add ? null : () => openGroup(ps), ps.map(p => p.i.name).join(', '), ps.some(p => p.i.id === focusId) ? 'many on' : 'many', ps.map(p => p.i.id));
   }
+  for (const { i, air } of stops(t, day)) if (air) mark(i, svg(ICON.plane), 'air', i.id === focusId, add ? null : () => focusPlace(i), i.name, 'air', [i.id]);
   if (!add && wide.matches && pane === 'find' && route[0] === 'trip') for (const r of found) mark(r, svg(CATS[r.cat][2]), r.cat, false, () => addFound(r), `${r.name} · 누르면 추가`, 'cand2', [r]);
   if (!add) return;
   for (const r of add.results) mark(r, svg(CATS[r.cat][2]), r.cat, add.sel.includes(r), () => toggle(r), r.name, '', [r]);
@@ -134,7 +135,7 @@ function drawPins() {
 }
 function fitMap() {
   const t = curTrip(); if (!t) return;
-  const ps = places(t, day).filter(x => hasLoc(x.i));
+  const ps = stops(t, day).filter(x => hasLoc(x.i));
   map.path(ps.length > 1 ? ps.map(x => x.i) : []);
   let pts = ps.map(x => x.i), key = [['add', 'map'].includes(route[0]) ? route[0] : 'trip', t.id, day, pts.map(p => p.id + p.lat + p.lng), wide.matches].join();
   if (add) {
@@ -153,7 +154,7 @@ function fitMap() {
 function focusPlace(i) {
   hold = Date.now() + 900; // 핀을 눌러 목록이 움직이는 동안은 지도가 따라가지 않는다
   focusId = i.id; drawMap(); if (wide.matches) sideDays(curTrip());
-  const c = document.querySelector(`[data-pc="${i.id}"]`) || document.querySelector(`[data-it="${i.id}"]`);
+  const c = document.querySelector(`[data-pc="${i.id}"]`) || document.querySelector(`[data-it="${i.id}"],.scroll [data-id="${i.id}"]`);
   c?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
 }
 function locate() {
@@ -268,7 +269,7 @@ let hold = 0, spyT, folT = 0;
 function follow() {
   folT = 0; const s = $('.scroll'), bar = $('.strip'); if (!s || !bar || !map || noMap() || drag || wide.matches || Date.now() < hold || !['trip', 'edit', 'view'].includes(route[0])) return;
   const top = bar.getBoundingClientRect().bottom, box = s.getBoundingClientRect().bottom, left = s.scrollHeight - s.clientHeight - s.scrollTop, line = Math.max(top + 90, box - 40 - left); // 맨 아래에서는 마지막 장소까지 닿게 한다
-  const l = places(curTrip(), day).filter(x => hasLoc(x.i)).map(x => x.i), on = l.filter(i => { const e = s.querySelector(`[data-it="${i.id}"]`); return e && e.getBoundingClientRect().top <= line; }).pop();
+  const l = stops(curTrip(), day).filter(x => hasLoc(x.i)).map(x => x.i), on = l.filter(i => { const e = s.querySelector(`[data-it="${i.id}"],[data-id="${i.id}"]`); return e && e.getBoundingClientRect().top <= line; }).pop();
   if (!on || on === l[0]) { if (focusId) { focusId = null; fitKey = ''; drawMap(); } return; }
   if (on.id === focusId) return; const first = !focusId; focusId = on.id; if (first && map.getZoom() < 14) map.jump(on, 14); else map.glide(on); drawPins(); // 처음 따라갈 때만 동네가 보이게 확대하고, 그 뒤에는 손으로 맞춘 배율을 지킨다
 }
@@ -358,7 +359,7 @@ const SCREENS = {
         const cls = 'it' + (k ? '' : ' first') + (k === list.length - 1 ? ' last' : '');
         if (ed) { out.push(phoneRow(i, cls, isPlace(i) ? ++no : 0)); return; }
         if (i.cat === 'memo') { out.push(h('div', { class: cls, 'data-id': i.id }, h('span', { class: 'no dot' }), h('button', { class: 'card note', 'aria-label': '메모 수정', onclick: () => memoSheet(d, i) }, links(i.memo, true)), itDel(i, '메모'))); return; }
-        if (i.cat === 'flight') { out.push(h('div', { class: cls, 'data-id': i.id }, h('span', { class: 'no air' }, svg(ICON.plane)), h('button', { class: 'card', 'aria-label': `${i.name} 항공편 열기`, onclick: () => flightSheet(d, i) }, h('b', {}, i.name), h('small', {}, flightLine(i) || '항공편'), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name))); return; }
+        if (i.cat === 'flight') { const a = airLink(t, i, prev); if (a.from) out.push(legLink(a.from)); prev = a.prev; out.push(h('div', { class: cls, 'data-id': i.id }, h('span', { class: 'no air' }, svg(ICON.plane)), h('button', { class: 'card', 'aria-label': `${i.name} 항공편 열기`, onclick: () => flightSheet(d, i) }, h('b', {}, i.name), h('small', {}, flightLine(i) || '항공편'), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name))); return; }
         no++;
         if (prev && hasLoc(prev) && hasLoc(i)) out.push(h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기', 'aria-label': `${prev.name}에서 ${i.name}까지 직선 ${dist(prev, i)}, 길찾기` }, dist(prev, i)));
         prev = i;
@@ -421,7 +422,7 @@ function keepOrder() {
   document.querySelectorAll('.scroll .day').forEach(sec => { let no = 0; const l = [...sec.querySelectorAll('.it')], d = +sec.dataset.day;
     l.forEach((e, k) => { e.classList.toggle('first', !k); e.classList.toggle('last', k === l.length - 1); if (e.dataset.it) e.querySelector('.no').textContent = ++no;
       const i = T.items.find(x => x.id === e.dataset.id); if (i && !i.del && (i.day !== d || i.order !== k)) Object.assign(i, { day: d, order: k, u: tick(i) }); }); });
-  persist(); drawMap();
+  persist(); setTimeout(drawMap, 190); // 카드가 자리를 잡은 뒤 지도를 다시 그려야 끊기지 않는다
 }
 function dragRow(row) {
   const grip = row.querySelector('.grip'), line = () => [...document.querySelectorAll('.scroll .dayh,.scroll .it')].filter(e => e !== row);
@@ -434,20 +435,33 @@ function dragRow(row) {
     keepOrder(); grip.focus();
   };
   grip.onpointerdown = e => {
-    if (e.button || drag) return; e.preventDefault(); drag = { row }; row.classList.add('drag'); const s = $('.scroll'), r0 = row.getBoundingClientRect(), off = e.clientY - r0.top - r0.height / 2; let y = e.clientY;
+    if (e.button || drag) return; e.preventDefault(); drag = { row }; row.classList.add('drag');
+    // 카드 자리는 화면에서 다시 재지 않고 목록 안의 자리(offsetTop)로 셈한다. 비켜나는 중인 카드도 정확하고 빠르다.
+    const s = $('.scroll'), box = s.getBoundingClientRect(), mid = o => o.offsetTop + o.offsetHeight / 2, off = e.clientY - box.top + s.scrollTop - mid(row); let y = e.clientY, shift = 0, last = 0;
     const place = () => {
-      const l = line(), a = l.filter(o => { const r = o.getBoundingClientRect(); return r.top + r.height / 2 < y - off; }).pop() || l[0];
-      if (a.nextElementSibling !== row) a.after(row);
-      row.style.transform = ''; const r = row.getBoundingClientRect(); row.style.transform = `translateY(${y - off - r.top - r.height / 2}px)`;
+      const at = y - off - box.top + s.scrollTop, l = line(), a = l.filter(o => mid(o) < at).pop() || l[0];
+      if (a.nextElementSibling !== row) { const was = l.map(o => o.offsetTop); a.after(row); l.forEach((o, k) => glideRow(o, was[k] - o.offsetTop)); }
+      shift = at - mid(row); row.style.transform = `translateY(${shift}px)`;
     };
-    const mv = v => { if (v.pointerId === e.pointerId) { y = v.clientY; place(); } };
-    const roll = () => { if (drag?.row !== row) return; const k = y < $('.strip').getBoundingClientRect().bottom + 40 ? -8 : y > s.getBoundingClientRect().bottom - 50 ? 8 : 0; if (k) { s.scrollTop += k; place(); } requestAnimationFrame(roll); };
+    const mv = v => { if (v.pointerId === e.pointerId) y = v.clientY; };
+    const roll = now => { // 화면을 그릴 때마다 한 번만 옮긴다. 위아래 끝에 가까울수록 빨리 넘긴다
+      if (drag?.row !== row) return; const t = Math.min(32, now - (last || now)); last = now;
+      const top = $('.strip').getBoundingClientRect().bottom + 50 - y, end = y - box.bottom + 60, k = top > 0 ? -Math.min(top, 60) : end > 0 ? Math.min(end, 60) : 0;
+      if (k) s.scrollTop += Math.sign(k) * Math.max(1, Math.round(Math.abs(k) * t / 90)); place(); requestAnimationFrame(roll);
+    };
     const end = v => {
       if (v.pointerId !== e.pointerId) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
-      drag = null; row.classList.remove('drag'); row.style.transform = ''; if (!row.isConnected) return; keepOrder(); if (later && !sheet.open) render();
+      if (row.isConnected) place(); drag = null; row.classList.remove('drag'); row.style.transform = ''; if (!row.isConnected) return;
+      glideRow(row, shift, 1); keepOrder(); setTimeout(() => { if (later && !drag && !sheet.open) render(); }, 200);
     };
-    addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end); roll();
+    addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end); requestAnimationFrame(roll);
   };
+}
+// 자리가 바뀐 카드를 앞 자리에서 새 자리로 부드럽게 옮긴다. 아직 움직이는 중이면 지금 보이는 곳에서 이어 간다.
+function glideRow(o, d, front) {
+  if (!d || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const run = o.getAnimations().filter(a => a.id === 'glide'); if (run.length) { d += new DOMMatrixReadOnly(getComputedStyle(o).transform).m42; run.forEach(a => a.cancel()); }
+  const z = front ? { zIndex: 2 } : {}; o.animate([{ transform: `translateY(${d}px)`, ...z }, { transform: 'none', ...z }], { id: 'glide', duration: 170, easing: 'cubic-bezier(.2,.7,.3,1)' });
 }
 function cardSpy() {
   const c = $('.cards'); let tm; const f = c.querySelector(`[data-pc="${focusId}"]`); if (f) c.scrollLeft = f.offsetLeft - 20;

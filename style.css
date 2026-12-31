@@ -100,7 +100,7 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 body[data-screen=edit] .dayh .d{min-height:32px}
 .er.pick .card{background:#eef5ff;box-shadow:0 0 0 1.5px var(--blue)}
 .er .grip{position:absolute;right:20px;top:5px;bottom:5px;display:grid;place-items:center;width:52px;color:#a7adb6;touch-action:none;cursor:grab}
-.er.drag{z-index:2}.er.drag::before{display:none}.er.drag .card{box-shadow:0 6px 18px #0004}
+.er{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.er.drag{z-index:2;will-change:transform}.er.drag::before{display:none}.er.drag .card{box-shadow:0 6px 18px #0004}
 .drop0{display:none;margin:4px 20px 0 64px;padding:14px;border:1px dashed #cfd5dd;border-radius:6px;color:var(--sub);font-size:14px;text-align:center}.dayh+.drop0{display:block}
 .cta.del:not(:disabled){color:var(--bad)}
 .foot.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -290,3 +290,4 @@ a.cta{display:grid;place-items:center}.now .cta{margin-top:14px}
 @media(min-width:900px){.gbtn{min-height:40px;font-size:14px}.mebtn .face{width:32px;height:32px;font-size:14px}.acct b{font-size:14px}.mem{min-height:46px}.mem button{min-height:32px;font-size:13px}.mem b{font-size:14px}#sheet .big{font-size:17px}.ro{min-height:40px;padding:4px 12px;font-size:13px}.ro button{min-height:32px;border-radius:6px}.faces .face{font-size:12px}.vname{color:var(--dark);font-size:15px}body[data-screen=view] #mapBox{height:100%}body[data-screen=view] #split{display:none!important}}
 @media(max-width:350px){.bar .brand svg:first-child{width:20px}.bar .wm{width:84px}.bar .ico{width:40px}}
 .mvl{margin:0 0 14px;padding:0;list-style:none}.mvl li{padding:9px 0;border-bottom:1px solid #f3f3f3;color:var(--sub);font-size:14px}.mvl b{color:var(--dark);font-size:15px}
+#sheet #airNote{margin:-6px 0 16px}
