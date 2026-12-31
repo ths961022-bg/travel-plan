@@ -67,7 +67,7 @@ function putChecks(names) { const T = curTrip(); let o = Math.max(0, ...ex(T, 'c
 function checkLive(t) {
   const list = ex(t, 'check').sort((a, b) => a.done - b.done || a.order - b.order), done = list.filter(i => i.done).length;
   return h('div', { class: 'live' }, h('p', { class: 'cnt' }, list.length ? `${list.length}개 중 ${done}개 완료` : '챙길 것과 할 일을 적어 두세요.'),
-    !list.length && h('button', { class: 'pill blue', onclick: () => putChecks(BASIC) }, '기본 준비물 넣기'),
+    !list.length && h('button', { class: 'pill blue', onclick: () => putChecks(BASIC) }, '기본 준비물 넣기'), !list.length && !wide.matches && cpFrom(t, true).length > 0 && h('button', { class: 'cta soft cpbtn', onclick: () => go(`copy/${t.id}/check`) }, '지난 여행에서 가져오기'),
     list.map(i => h('div', { class: 'ck' + (i.done ? ' done' : '') }, h('label', {}, h('input', { type: 'checkbox', checked: i.done, onchange: e => { putItem(curTrip(), i, { done: e.target.checked }); persist(); swapLive(); } }), h('span', {}, i.name)), h('button', { class: 'ico', 'aria-label': `${i.name} 삭제`, onclick: () => { const T = curTrip(), old = T.items.find(x => x.id === i.id); dropItem(T, i.id); persist(); swapLive(); if (old && !old.del) undoable(T, [old], `'${i.name.slice(0, 20)}' 삭제했어요`); } }, '×'))));
 }
 /* 지출내역: 전체지출 · 날짜별 · 분류별 */
@@ -123,5 +123,5 @@ function remoteRender(t) {
   if (route[0] !== 'home' && route[1] !== t.id) return;
   if (busyEdit() || drag) { later = true; return; }
   if ($('#sheet').open) { later = true; if (EXTRA_SCREENS[route[0]]) swapLive(); return; }
-  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'edit', 'map', 'set', 'book', 'home'].includes(route[0])) render(); else drawMap();
+  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'edit', 'map', 'set', 'book', 'copy', 'home'].includes(route[0])) render(); else drawMap();
 }

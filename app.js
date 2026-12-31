@@ -173,8 +173,8 @@ $('#mapBox').append(locBtn());
 /* ---------- 화면 이동 ---------- */
 let route = ['home'], day = 0, draft = null, add = null, picked = new Set();
 const go = p => { location.hash = '/' + p; }, back = p => location.replace('#/' + p);
-const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost', 'set', 'book'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : route[0] === 'view' ? viewing?.t : null;
-const PLAIN = new Set(['set', 'book']); // 지도 없이 여는 휴대폰 화면
+const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost', 'set', 'book', 'copy'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : route[0] === 'view' ? viewing?.t : null;
+const PLAIN = new Set(['set', 'book', 'copy']); // 지도 없이 여는 휴대폰 화면
 const scrolls = {};
 // 앱을 처음 연 기기에는 예시 여행 카드를 하나 넣어 둔다. 지우면 다시 생기지 않는다.
 function firstExample() {
@@ -184,7 +184,7 @@ function firstExample() {
 const untouched = t => t.id === 'example5days' && t.items.every(i => i.u === t.u); // 손대지 않은 예시
 function onRoute() {
   if (isLoginHash()) return finishLogin();
-  if (document.activeElement?.matches('.nmin')) document.activeElement.blur(); calSt = bkForm = null; // 고치던 이름은 저장하고 나간다
+  if (document.activeElement?.matches('.nmin')) document.activeElement.blur(); calSt = bkForm = cpSt = null; // 고치던 이름은 저장하고 나간다
   if (/^#[trdjvm]=/.test(location.hash)) return moveLink() || fromHash();
   const p = location.hash.replace(/^#\//, '').split('/'), old = route;
   const moved = { prep: 'check', talk: 'trip' }[p[0]]; if (moved) return back(moved + '/' + p[1]); // 예전 주소
@@ -376,7 +376,7 @@ const SCREENS = {
     if (!ed) setTimeout(() => wxLoad(t));
     return [[bar(ed ? 'trip/' + t.id : '', h('span', { class: 't' }, homeBtn()), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => go('set/' + t.id))),
       h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, nameSpot(t), dateSpot(t), t.room && syncOn() && h('p', { id: 'syncState', role: 'status', 'data-s': conns.get(t.id)?.state || 'wait' }, STATES[conns.get(t.id)?.state || 'wait']),
-        h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ Together'), extraPills(t))),
+        h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ Together'), extraPills(t)), !ed && cpAsk(t)),
         strip(t, host, () => go('map/' + t.id)), secs, h('div', { style: 'height:30vh' })), ed && editFoot()], host];
   },
   map(t) {
@@ -390,6 +390,7 @@ const SCREENS = {
   },
   edit(t) { return SCREENS.trip(t); }, // 휴대폰에서는 일정 화면 그대로 고친다
   book(t) { return bkScreen(t); },
+  copy(t) { return cpScreen(t); },
   set(t) { // 휴대폰의 여행 설정. 저장 버튼 없이 고치는 대로 저장한다
     const ok = h('small', { class: 'setok', role: 'status' }), name = h('input', { class: 'nmin', maxlength: 60, value: t.name, enterkeyhint: 'done' }); let wait;
     const keep = () => { clearTimeout(wait); if (commitName(t.id, name.value)) ok.textContent = '저장됐어요'; };
@@ -399,7 +400,7 @@ const SCREENS = {
     const open = calSt?.id === t.id;
     return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '여행 설정')), ok), h('div', { class: 'scroll' }, h('div', { class: 'wrap setp' }, h('label', {}, '여행 이름', name), h('b', { class: 'lb' }, '여행 날짜'),
       h('button', { class: 'rowb', 'aria-expanded': String(open), onclick: () => calOpen(t) }, `${period(t.start, t.days)} · ${t.days}일`, h('span', {}, open ? '접기' : '변경')), open && monthCal(t),
-      h('div', { class: 'setm' }, h('button', { class: 'opt', onclick: importSheet }, '일행에게 받은 일정 합치기'), h('button', { class: 'opt red', onclick: () => dropTrip(t) }, '여행 삭제'))))]];
+      h('div', { class: 'setm' }, h('button', { class: 'opt', onclick: () => go('copy/' + t.id) }, '지난 여행에서 가져오기'), h('button', { class: 'opt', onclick: importSheet }, '일행에게 받은 일정 합치기'), h('button', { class: 'opt red', onclick: () => dropTrip(t) }, '여행 삭제'))))]];
   },
   add(t) {
     const host = h('div', { class: 'host' });

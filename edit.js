@@ -1,7 +1,11 @@
 'use strict';
 /* PC 편집 도구: 되돌리기, 여러 개 선택, 바로 고치기, 붙여넣기, 장소 찾기 끌어 넣기, 단축키 */
 const BUSY = '.board input,.board textarea,.board select,#side input:not([type=checkbox]),.costq input,.costq select,.cfind', busyEdit = () => !!document.activeElement?.matches(wide.matches ? BUSY : '.nmin,.vform input,.vform select');
-document.addEventListener('focusout', () => setTimeout(() => { if (later && !$('#sheet').open && !busyEdit()) EXTRA_SCREENS[route[0]] ? (later = false, swapLive()) : render(); }));
+// 버튼을 누르는 사이에 화면을 새로 그리면 그 버튼이 사라져 눌리지 않는다. 손을 뗀 뒤에 그린다.
+let held = false, heldT; const letGo = () => { clearTimeout(heldT); heldT = setTimeout(() => { held = false; }, 60); };
+addEventListener('pointerdown', () => { clearTimeout(heldT); held = true; }, true); addEventListener('pointerup', letGo, true); addEventListener('pointercancel', letGo, true); addEventListener('dragend', letGo, true);
+function catchUp() { if (held) return setTimeout(catchUp, 40); if (later && !$('#sheet').open && !busyEdit()) EXTRA_SCREENS[route[0]] ? (later = false, swapLive()) : render(); }
+document.addEventListener('focusout', () => setTimeout(catchUp));
 
 // 화면을 다시 그려도 쓰던 글과 커서를 남긴다. (다른 탭에 다녀오거나 일행이 고쳤을 때)
 function holdDraft() {
