@@ -1,13 +1,13 @@
 'use strict';
 /* 내 기기 연결. 한 번 연결한 기기끼리 여행 목록과 내용을 모두 맞춘다.
    기기끼리만 아는 방(hub)에 여행마다 {room: 그 여행의 공유 열쇠, del}을 암호화해 두고, 여행 내용은 sync.js의 여행별 방으로 주고받는다. */
-const LINK_KEY = 'travel-link', SITE = 'https://ths961022-bg.github.io/travel-plan/', SELF = newSecret(), SECRET = /^[\w-]{22}$/, ROOM = /^~?[\w-]{22}$/;
+const LINK_KEY = 'travel-link', SITE = 'https://ourtripstory.pages.dev/', SELF = newSecret(), SECRET = /^[\w-]{22}$/, ROOM = /^~?[\w-]{22}$/;
 const QR = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'];
 const readLink = () => { try { const l = JSON.parse(localStorage.getItem(LINK_KEY)); return SECRET.test(l?.s) ? { s: l.s, ok: !!l.ok, e: l.e || {}, ...(l.acc ? { acc: 1 } : {}), ...(Array.isArray(l.solo) ? { solo: l.solo } : {}) } : null; } catch { return null; } };
 let L = readLink(), hub = null, pingAt = 0; // L: { s: 연결 열쇠, ok: 서버 목록을 받은 적 있음, e: { 여행 id: { u, room, del } } }
 const linked = () => !!L && syncOn(), tripOf = id => state.trips.find(t => t.id === id);
 const saveLink = () => { try { L ? localStorage.setItem(LINK_KEY, JSON.stringify(L)) : localStorage.removeItem(LINK_KEY); } catch { toast('저장 공간이 부족해 연결 정보를 저장하지 못했어요'); } };
-const linkUrl = () => (LOCAL ? SITE : location.origin + location.pathname) + '#d=' + L.s;
+const linkUrl = () => (LOCAL ? SITE : baseUrl()) + '#d=' + L.s;
 
 // 여행을 새로 넣거나 되살리거나 공유 열쇠를 바꿨을 때, 그 상태를 내 기기 모두에 알린다.
 function hubSet(t) { if (!linked()) return; if (!t.room) t.room = newSecret(); L.e[t.id] = { u: tick(L.e[t.id]), room: t.room }; saveLink(); hubPush(); }

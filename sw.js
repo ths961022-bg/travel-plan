@@ -1,6 +1,6 @@
 // 인터넷이 없을 때도 일정이 열리도록 화면 파일을 보관한다. 지도 그림은 보관하지 않는다.
-const CACHE = 'travel-plan-25';
-const FILES = ['./', 'app.js', 'cities.js', 'example.js', 'config.js', 'gmap.js', 'sync.js', 'link.js', 'account.js', 'extras.js', 'flight.js', 'now.js', 'home.js', 'pc.js', 'edit.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'travel-plan-26';
+const FILES = ['./', 'app.js', 'cities.js', 'example.js', 'config.js', 'gmap.js', 'sync.js', 'link.js', 'account.js', 'move.js', 'extras.js', 'flight.js', 'now.js', 'home.js', 'pc.js', 'edit.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('travel-plan-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

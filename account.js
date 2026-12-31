@@ -137,7 +137,7 @@ async function startTeam(t) {
   const T = tripOf(t.id); if (!T) throw new Error('없어진 여행'); disconnect(T.id); T.room = secret; if (L.solo) L.solo = L.solo.filter(x => x !== T.id); hubSet(T); persist();
   if (curTrip() === T) connect(T); else syncSoon(T.id); return crewOf(T);
 }
-const invLink = (t, c) => `${LOCAL ? SITE : location.origin + location.pathname}#j=${t.room.slice(1)}${c.invite}${c.view}${b64(new TextEncoder().encode(me.name))}`, viewLink = c => `${LOCAL ? SITE : location.origin + location.pathname}#v=${c.view}`;
+const invLink = (t, c) => `${LOCAL ? SITE : baseUrl()}#j=${t.room.slice(1)}${c.invite}${c.view}${b64(new TextEncoder().encode(me.name))}`, viewLink = c => `${LOCAL ? SITE : baseUrl()}#v=${c.view}`;
 async function sendLink(url, title) {
   if (navigator.share && !wide.matches) { try { await navigator.share({ title, url }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
   const box = $('#shareUrl'); box.value = url; try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요. 일행에게 붙여넣어 보내 주세요.'); } catch { box.hidden = false; box.select(); toast('자동 복사가 막혔어요. 선택된 링크를 직접 복사해 주세요.'); }
@@ -253,6 +253,6 @@ function viewScreen(t) {
   });
   if (pc) return [[viewBar(), h('div', { class: 'tool' }, h('span', { class: 'stat' }, `${dayCount(t)}일 · 장소 ${live(t).filter(isPlace).length}곳`)), h('div', { class: 'board' }, secs)], null];
   return [[h('div', { class: 'bar' }, h('span', { class: 't' }, homeBtn()), icon('map', '지도로 보기', () => go(`view/${route[1]}/map`))), viewBar(),
-    h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, h('h1', {}, t.name), h('p', {}, period(t.start, dayCount(t)))), h('div', { class: 'strip' }, h('div', { class: 'smap' }, host, h('button', { class: 'open', 'aria-label': '지도 크게 보기', onclick: () => go(`view/${route[1]}/map`) }, svg(ICON.expand))), dayBar(t)), secs, h('div', { style: 'height:30vh' }))], host];
+    h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, h('h1', {}, t.name), h('p', {}, period(t.start, dayCount(t)))), strip(t, host, () => go(`view/${route[1]}/map`)), secs, h('div', { style: 'height:30vh' }))], host];
 }
 addEventListener('storage', e => { if (e.key === USER_KEY) { const was = me?.uid; me = readMe(); tok = null; if (me?.uid !== was && !sheet.open) render(); } if (e.key === CREW_KEY) crews = readJson(CREW_KEY) || {}; });

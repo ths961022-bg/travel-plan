@@ -123,5 +123,5 @@ function remoteRender(t) {
   if (route[0] !== 'home' && route[1] !== t.id) return;
   if (busyEdit() || drag) { later = true; return; }
   if ($('#sheet').open) { later = true; if (EXTRA_SCREENS[route[0]]) swapLive(); return; }
-  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'map', 'home'].includes(route[0])) render(); else drawMap();
+  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'edit', 'map', 'home'].includes(route[0])) render(); else drawMap();
 }

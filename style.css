@@ -75,6 +75,9 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 .dbar .days button{position:relative;flex:none;display:flex;align-items:baseline;gap:5px;min-height:48px;padding:14px 8px 0;border-bottom:2px solid transparent;color:#7b8089;font-size:15px;white-space:nowrap}.dbar .days span{font-size:13px}.dbar .days [aria-pressed=true]{border-color:var(--blue);color:var(--dark)}.dbar .days i{position:absolute;top:9px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--blue)}
 .dbar .e{flex:none;min-height:48px;padding:0 20px 0 14px;border-left:1px solid var(--line);color:var(--blue);font-size:14px;font-weight:600}
 .strip .open{position:absolute;top:8px;right:8px;z-index:2;display:grid;place-items:center;width:40px;height:40px;border-radius:8px;background:#fff;color:var(--dark);box-shadow:0 1px 5px #0003}
+.strip .fold{position:absolute;top:56px;right:8px;z-index:2;display:grid;place-items:center;width:40px;height:40px;border-radius:8px;background:#fff;color:var(--dark);box-shadow:0 1px 5px #0003}
+.strip .unf{display:none;width:100%;min-height:40px;align-items:center;justify-content:center;gap:6px;background:#f3f6f9;color:#4d5561;font-size:14px;font-weight:600}.unf svg{width:18px;height:18px}.nomap .smap{display:none}.strip.nomap .unf{display:flex}
+.dbar .e.on{min-height:40px;margin:0 12px 0 8px;padding:0 14px;border:0;border-radius:20px;background:var(--blue);color:#fff}
 .smap,#map{touch-action:none}.dbar{touch-action:pan-x pan-y}
 .day{padding-bottom:22px}
 .dayh{display:flex;align-items:center;padding:16px 20px 6px}
@@ -93,12 +96,13 @@ svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-wi
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 20px 0 64px}
 .two button{min-height:44px;border:1px solid #dedede;border-radius:4px;text-align:center;font-size:14px;color:#555}
 /* 편집 */
-.er{display:flex;align-items:center;gap:4px;padding:0 8px 0 12px;min-height:60px;background:#fff;border-bottom:1px solid #f3f3f3}
-.er input{width:22px;height:22px;margin:11px;accent-color:var(--blue)}
-.er .t{flex:1;min-width:0}.er b{display:block;color:var(--dark)}.er small{color:var(--sub);font-size:13px}
-.er .grip{display:grid;place-items:center;width:48px;height:52px;color:#bbb;touch-action:none;cursor:grab}
-.er.drag{box-shadow:0 4px 16px #0003;position:relative;z-index:2}
-.eh{padding:18px 20px 8px;font-weight:700;color:var(--dark);background:#fff}.eh span{font-weight:400;color:var(--sub)}
+.er .card{display:flex;align-items:center;gap:12px;padding:10px 56px 10px 12px;cursor:pointer}.er .card input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--blue)}.er .t{flex:1;min-width:0}.er small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body[data-screen=edit] .dayh .d{min-height:32px}
+.er.pick .card{background:#eef5ff;box-shadow:0 0 0 1.5px var(--blue)}
+.er .grip{position:absolute;right:20px;top:5px;bottom:5px;display:grid;place-items:center;width:52px;color:#a7adb6;touch-action:none;cursor:grab}
+.er.drag{z-index:2}.er.drag::before{display:none}.er.drag .card{box-shadow:0 6px 18px #0004}
+.drop0{display:none;margin:4px 20px 0 64px;padding:14px;border:1px dashed #cfd5dd;border-radius:6px;color:var(--sub);font-size:14px;text-align:center}.dayh+.drop0{display:block}
+.cta.del:not(:disabled){color:var(--bad)}
 .foot.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .cta.gray{background:var(--soft);color:#555}.cta.gray:disabled{color:#c4c4c4}
 /* 지도 화면·장소 추가 */
@@ -285,3 +289,4 @@ a.cta{display:grid;place-items:center}.now .cta{margin-top:14px}
 .trip .faces{display:flex;align-items:center;margin-top:6px}.faces .face{width:24px;height:24px;margin-right:-5px;border:2px solid #fff;font-size:11px;box-sizing:content-box}.faces small{margin-left:12px}
 @media(min-width:900px){.gbtn{min-height:40px;font-size:14px}.mebtn .face{width:32px;height:32px;font-size:14px}.acct b{font-size:14px}.mem{min-height:46px}.mem button{min-height:32px;font-size:13px}.mem b{font-size:14px}#sheet .big{font-size:17px}.ro{min-height:40px;padding:4px 12px;font-size:13px}.ro button{min-height:32px;border-radius:6px}.faces .face{font-size:12px}.vname{color:var(--dark);font-size:15px}body[data-screen=view] #mapBox{height:100%}body[data-screen=view] #split{display:none!important}}
 @media(max-width:350px){.bar .brand svg:first-child{width:20px}.bar .wm{width:84px}.bar .ico{width:40px}}
+.mvl{margin:0 0 14px;padding:0;list-style:none}.mvl li{padding:9px 0;border-bottom:1px solid #f3f3f3;color:var(--sub);font-size:14px}.mvl b{color:var(--dark);font-size:15px}

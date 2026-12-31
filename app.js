@@ -12,7 +12,7 @@ const CATS = {
 const catColor = c => `--c:var(${(CATS[c] || CATS.see)[1]})`;
 const ICON = { jet: 'M21 16v-2l-8-5V3.500a1.500 1.500 0 0 0-3 0V9l-8 5v2l8-2.500V19l-2 1.500V22l3.500-1 3.500 1v-1.500L13 19v-5.500z', back: 'M20 12H4m7-7-7 7 7 7', share: 'M12 15V3m-4 4 4-4 4 4M4 13v7h16v-7', map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14',
   menu: 'M4 6h16M4 12h16M4 18h16', plane: 'M3 13l18-9-6 17-4-7zM11 14l10-10', down: 'M5 9l7 7 7-7', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm5-2 5 5', route: 'M9 21V9h9m-4-4 4 4-4 4M9 9V4',
-  locate: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 2v5m0 10v5M2 12h5m10 0h5', grip: 'M5 9h14M5 15h14', expand: 'M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7' };
+  locate: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM12 2v5m0 10v5M2 12h5m10 0h5', grip: 'M5 9h14M5 15h14', expand: 'M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7', up: 'M6 15l6-6 6 6' };
 function svg(d) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; }
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -106,7 +106,7 @@ async function startMap() { // 지도를 여는 횟수가 사용량이 되므로
   mapBusy = false;
 }
 new ResizeObserver(() => { if (mapEl.offsetWidth) drawMap(); }).observe(mapEl);
-addEventListener('online', () => { if (curTrip()) startMap(); });
+addEventListener('online', () => { if (curTrip() && !noMap()) startMap(); });
 function hostMap(el) { (wide.matches && document.body.classList.contains('withmap') ? $('#sideHost') : el || $('#mapStore')).append(mapEl); }
 function mark(p, label, cat, big, onclick, title, cls = '', ids = []) {
   const el = h('div', { class: `pin ${big ? 'big' : cls}`, style: catColor(cat), title }, label);
@@ -180,7 +180,7 @@ function firstExample() {
 const untouched = t => t.id === 'example5days' && t.items.every(i => i.u === t.u); // 손대지 않은 예시
 function onRoute() {
   if (isLoginHash()) return finishLogin();
-  if (/^#[trdjv]=/.test(location.hash)) return fromHash();
+  if (/^#[trdjvm]=/.test(location.hash)) return moveLink() || fromHash();
   const p = location.hash.replace(/^#\//, '').split('/'), old = route;
   const moved = { prep: 'check', talk: 'trip' }[p[0]]; if (moved) return back(moved + '/' + p[1]); // 예전 주소
   route = p[0] ? p : ['home'];
@@ -195,9 +195,10 @@ function onRoute() {
   }
   if (route[1] !== old[1]) { const t = route[0] === 'view' ? null : curTrip(); day = t ? Math.max(0, todayIdx(t)) : 0; focusId = null; if (t) delete scrolls['trip/' + t.id]; }
   if (route[0] === 'add') { day = +route[2] || 0; add = { mode: '', results: [], sel: [], fit: 0, cat: route[3] || 'see', msg: '' }; } else add = null;
-  // 편집은 보던 날짜에서 열고, 편집하며 고른 날짜로 일정에 돌아간다
-  if (route[0] === 'edit') { picked = new Set(); delete scrolls[route.join('/')]; editDay = day; } else { if (editDay != null && editDay !== day && route[0] === 'trip') delete scrolls[route.join('/')]; editDay = null; }
-  render();
+  // 휴대폰의 일정과 일정 편집은 같은 화면이다. 편집을 켜고 꺼도 보던 장소가 제자리에 있게 한다
+  const same = ['trip', 'edit'].includes(route[0]) && ['trip', 'edit'].includes(old[0]) && route[1] === old[1], at = same && seen();
+  if (route[0] === 'edit') { picked = new Set(); delete scrolls[route.join('/')]; }
+  render(); if (at) backTo(at);
   if (route[0] === 'add' && route[3]) nearby(route[3], true);
 }
 function render() {
@@ -217,7 +218,7 @@ function render() {
   hostMap(host); if (t && wide.matches) afterBoard(t); sideDays(t);
   const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')], days = r === 'trip' || r === 'view' || r === 'edit'; if (to == null && days && t && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (days) n.onscroll = spy; }
   if ($('.cards')) cardSpy(); if (r === 'trip' || r === 'view' || r === 'edit') markDay();
-  if (t && !EXTRA_SCREENS[r]) startMap(); drawMap(); rebase(); if (t && r !== 'view') freshen(t);
+  if (t && !EXTRA_SCREENS[r] && !noMap()) startMap(); drawMap(); rebase(); if (t && r !== 'view') freshen(t);
 }
 wide.onchange = render;
 const bar = (parent, ...rest) => h('div', { class: 'bar' }, parent != null && icon('back', '뒤로', () => back(parent)), ...rest);
@@ -230,7 +231,27 @@ const dayChips = (t, pick) => [...Array(dayCount(t)).keys()].map(d => h('button'
 function dayBar(t) {
   const now = todayIdx(t);
   return h('div', { class: 'dbar' }, h('div', { class: 'days', role: 'group', 'aria-label': '날짜' }, [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('button', { 'data-d': d, 'aria-pressed': String(d === day), onclick: () => jump(d) }, h('b', {}, `day ${d + 1}`), h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('i', { title: '오늘' })); })),
-    route[0] === 'trip' && live(t).length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집'));
+    route[0] === 'edit' ? h('button', { class: 'e on', onclick: () => back('trip/' + t.id) }, '완료') : route[0] === 'trip' && live(t).length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집'));
+}
+// 휴대폰의 작은 지도와 날짜 줄. 지도는 접어 둘 수 있고, 접은 상태를 기기가 기억한다. 접어 두면 구글 지도도 열지 않는다.
+const FOLD_KEY = 'travel-nomap'; let folded = false; try { folded = localStorage.getItem(FOLD_KEY) === '1'; } catch { /* 저장 공간을 못 쓰면 펼친 채로 둔다 */ }
+const noMap = () => folded && !wide.matches && ['trip', 'edit', 'view'].includes(route[0]);
+const strip = (t, host, big) => h('div', { class: 'strip' + (folded ? ' nomap' : '') }, h('button', { class: 'unf', onclick: () => fold(false) }, '지도 펼치기', svg(ICON.down)),
+  h('div', { class: 'smap' }, host, h('button', { class: 'open', 'aria-label': '지도 크게 보기', onclick: big }, svg(ICON.expand)), h('button', { class: 'fold', 'aria-label': '지도 접기', onclick: () => fold(true) }, svg(ICON.up))), dayBar(t));
+function fold(on) {
+  const at = seen(); folded = on; try { on ? localStorage.setItem(FOLD_KEY, '1') : localStorage.removeItem(FOLD_KEY); } catch { /* 이번에만 접는다 */ }
+  $('.strip').classList.toggle('nomap', on); if (at) backTo(at); $(on ? '.unf' : '.fold').focus({ preventScroll: true });
+  if (!on) { focusId = null; fitKey = ''; startMap(); drawMap(); }
+}
+// 보고 있던 장소(또는 날짜 머리글)와 그 자리를 기억했다가, 화면 모양이 바뀐 뒤 같은 자리로 되돌린다.
+function seen() {
+  const st = $('.strip'); if (!st?.offsetHeight) return null; const y = st.getBoundingClientRect().bottom;
+  const e = [...document.querySelectorAll('.scroll .it,.scroll .dayh')].find(e => e.getBoundingClientRect().bottom > y + 20);
+  return e && { id: e.dataset.id, day: e.parentNode.dataset.day, y: e.getBoundingClientRect().top - y };
+}
+function backTo(at) {
+  const s = $('.scroll'), st = $('.strip'), e = st?.offsetHeight && document.querySelector(at.id ? `.scroll [data-id="${at.id}"]` : `.scroll [data-day="${at.day}"] .dayh`); if (!e) return; hold = Date.now() + 500;
+  for (let k = 0; k < 2; k++) { const d = e.getBoundingClientRect().top - st.getBoundingClientRect().bottom - at.y; if (Math.abs(d) >= 1) s.scrollTop += d; }
 }
 function markDay() {
   const box = $('.dbar .days'); if (!box) return;
@@ -242,11 +263,11 @@ function jump(d) {
   markDay(); sideDays(curTrip()); drawMap();
 }
 // 일정을 넘기면 지도도 그 날로 바뀐다.
-let hold = 0, spyT, editDay = null, folT = 0;
+let hold = 0, spyT, folT = 0;
 // 휴대폰: 목록을 넘기면 지도가 보고 있는 장소를 따라간다. 그 날의 첫 장소에서는 하루 전체를 보여 준다.
 function follow() {
-  folT = 0; const s = $('.scroll'), strip = $('.strip'); if (!s || !strip || !map || wide.matches || Date.now() < hold || !['trip', 'view'].includes(route[0])) return;
-  const top = strip.getBoundingClientRect().bottom, box = s.getBoundingClientRect().bottom, left = s.scrollHeight - s.clientHeight - s.scrollTop, line = Math.max(top + 90, box - 40 - left); // 맨 아래에서는 마지막 장소까지 닿게 한다
+  folT = 0; const s = $('.scroll'), bar = $('.strip'); if (!s || !bar || !map || noMap() || drag || wide.matches || Date.now() < hold || !['trip', 'edit', 'view'].includes(route[0])) return;
+  const top = bar.getBoundingClientRect().bottom, box = s.getBoundingClientRect().bottom, left = s.scrollHeight - s.clientHeight - s.scrollTop, line = Math.max(top + 90, box - 40 - left); // 맨 아래에서는 마지막 장소까지 닿게 한다
   const l = places(curTrip(), day).filter(x => hasLoc(x.i)).map(x => x.i), on = l.filter(i => { const e = s.querySelector(`[data-it="${i.id}"]`); return e && e.getBoundingClientRect().top <= line; }).pop();
   if (!on || on === l[0]) { if (focusId) { focusId = null; fitKey = ''; drawMap(); } return; }
   if (on.id === focusId) return; const first = !focusId; focusId = on.id; if (first && map.getZoom() < 14) map.jump(on, 14); else map.glide(on); drawPins(); // 처음 따라갈 때만 동네가 보이게 확대하고, 그 뒤에는 손으로 맞춘 배율을 지킨다
@@ -330,26 +351,27 @@ const SCREENS = {
   },
   trip(t) {
     if (wide.matches) return boardScreen(t);
-    const host = h('div', { class: 'host' }), now = todayIdx(t);
+    const host = h('div', { class: 'host' }), now = todayIdx(t), ed = route[0] === 'edit'; if (ed) for (const id of picked) if (!live(t).some(i => i.id === id)) picked.delete(id);
     const secs = [...Array(dayCount(t)).keys()].map(d => {
       const list = dayItems(t, d), x = dt(t.start, d), out = []; let no = 0, prev = null;
       list.forEach((i, k) => {
         const cls = 'it' + (k ? '' : ' first') + (k === list.length - 1 ? ' last' : '');
-        if (i.cat === 'memo') { out.push(h('div', { class: cls }, h('span', { class: 'no dot' }), h('button', { class: 'card note', 'aria-label': '메모 수정', onclick: () => memoSheet(d, i) }, links(i.memo, true)), itDel(i, '메모'))); return; }
-        if (i.cat === 'flight') { out.push(h('div', { class: cls }, h('span', { class: 'no air' }, svg(ICON.plane)), h('button', { class: 'card', 'aria-label': `${i.name} 항공편 열기`, onclick: () => flightSheet(d, i) }, h('b', {}, i.name), h('small', {}, flightLine(i) || '항공편'), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name))); return; }
+        if (ed) { out.push(phoneRow(i, cls, isPlace(i) ? ++no : 0)); return; }
+        if (i.cat === 'memo') { out.push(h('div', { class: cls, 'data-id': i.id }, h('span', { class: 'no dot' }), h('button', { class: 'card note', 'aria-label': '메모 수정', onclick: () => memoSheet(d, i) }, links(i.memo, true)), itDel(i, '메모'))); return; }
+        if (i.cat === 'flight') { out.push(h('div', { class: cls, 'data-id': i.id }, h('span', { class: 'no air' }, svg(ICON.plane)), h('button', { class: 'card', 'aria-label': `${i.name} 항공편 열기`, onclick: () => flightSheet(d, i) }, h('b', {}, i.name), h('small', {}, flightLine(i) || '항공편'), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name))); return; }
         no++;
         if (prev && hasLoc(prev) && hasLoc(i)) out.push(h('a', { class: 'dist', href: routeUrl(prev, i), target: '_blank', rel: 'noopener', title: '직선거리 · 누르면 길찾기', 'aria-label': `${prev.name}에서 ${i.name}까지 직선 ${dist(prev, i)}, 길찾기` }, dist(prev, i)));
         prev = i;
-        out.push(h('div', { class: cls, 'data-it': i.id }, h('span', { class: 'no', style: catColor(i.cat) }, String(no)),
+        out.push(h('div', { class: cls, 'data-it': i.id, 'data-id': i.id }, h('span', { class: 'no', style: catColor(i.cat) }, String(no)),
           h('button', { class: 'card', 'aria-label': `${i.name} 열기`, onclick: () => openPlace(i) }, h('b', {}, i.name), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ')), i.memo && h('span', { class: 'm' }, links(i.memo, true))), itDel(i, i.name)));
       });
-      return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('h2', { class: 'd' }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘')), dayDel(d)),
-        out, h('div', { class: 'two' }, h('button', { onclick: () => go(`add/${t.id}/${d}`) }, '장소 추가'), h('button', { onclick: () => memoSheet(d) }, '메모 추가')));
+      return h('section', { class: 'day', 'data-day': d }, h('div', { class: 'dayh' }, h('h2', { class: 'd' }, `day ${d + 1}`, h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('em', {}, '오늘')), !ed && dayDel(d)),
+        out, ed ? h('p', { class: 'drop0' }, '여기로 끌어 놓을 수 있어요') : h('div', { class: 'two' }, h('button', { onclick: () => go(`add/${t.id}/${d}`) }, '장소 추가'), h('button', { onclick: () => memoSheet(d) }, '메모 추가')));
     });
-    return [[bar('', h('span', { class: 't' }, homeBtn()), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => tripSheet(t))),
+    return [[bar(ed ? 'trip/' + t.id : '', h('span', { class: 't' }, homeBtn()), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => tripSheet(t))),
       h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, h('h1', {}, t.name, ' ', h('button', { onclick: () => tripSheet(t) }, '편집')), h('p', {}, period(t.start, t.days)), t.room && syncOn() && h('p', { id: 'syncState', role: 'status', 'data-s': conns.get(t.id)?.state || 'wait' }, STATES[conns.get(t.id)?.state || 'wait']),
         h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ Together'), extraPills(t))),
-        h('div', { class: 'strip' }, h('div', { class: 'smap' }, host, h('button', { class: 'open', 'aria-label': '지도 크게 보기', onclick: () => go('map/' + t.id) }, svg(ICON.expand))), dayBar(t)), secs, h('div', { style: 'height:30vh' }))], host];
+        strip(t, host, () => go('map/' + t.id)), secs, h('div', { style: 'height:30vh' })), ed && editFoot()], host];
   },
   map(t) {
     const host = h('div', { class: 'host' }), ps = places(t, day);
@@ -360,26 +382,7 @@ const SCREENS = {
         h('button', { class: 't', onclick: () => placeSheet(i) }, h('b', {}, `${no}. ${i.name}`), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · '))),
         hasLoc(i) && wayBtn(t, i, 'round', svg(ICON.route)))) : h('button', { class: 'cta gray', onclick: () => go(`add/${t.id}/${day}`) }, `day ${day + 1} 장소 추가`))], host];
   },
-  edit(t) {
-    const box = h('div', { class: 'scroll', style: 'position:relative;padding-bottom:50vh' }), foot = h('div', { class: 'foot duo' });
-    const row = i => { const e = h('div', { class: 'er', 'data-id': i.id }, h('input', { type: 'checkbox', checked: picked.has(i.id), 'aria-label': `${i.cat === 'memo' ? '메모' : i.name} 선택`, onchange: v => { v.target.checked ? picked.add(i.id) : picked.delete(i.id); bottom(); } }),
-      h('span', { class: 't', onclick: () => e.querySelector('input').click() }, h('b', {}, i.cat === 'memo' ? '메모' : i.name), h('small', {}, i.cat === 'memo' ? i.memo.slice(0, 40) : i.cat === 'flight' ? '항공편' : CATS[i.cat][0])), h('button', { class: 'grip', 'aria-label': `${i.name || '메모'} 순서 변경, 위아래 화살표 키 사용` }, svg(ICON.grip)));
-      dragRow(e, box, commit); return e; };
-    for (let d = 0; d < dayCount(t); d++) { const x = dt(t.start, d); box.append(h('div', { class: 'eh', 'data-head': d, 'data-day': d }, `day ${d + 1} `, h('span', {}, `${md(x)}/${wd(x)}`)), ...dayItems(t, d).map(row)); }
-    function commit() {
-      const T = curTrip(); let d = 0, k = 0;
-      for (const e of box.children) { if (e.dataset.head) { d = +e.dataset.head; k = 0; continue; }
-        const i = T.items.find(x => x.id === e.dataset.id); if (i && !i.del && (i.day !== d || i.order !== k)) Object.assign(i, { day: d, order: k, u: tick(i) }); k++; }
-      persist(); drawMap();
-    }
-    function bottom() {
-      const n = picked.size, T = curTrip();
-      foot.replaceChildren(h('button', { class: 'cta gray', disabled: !n, onclick: () => { const olds = T.items.filter(i => picked.has(i.id) && !i.del); olds.forEach(i => dropItem(T, i.id)); picked = new Set(); save(); undoable(T, olds, `${olds.length}개를 삭제했어요`); } }, '삭제'),
-        h('button', { class: 'cta gray', disabled: !n, onclick: () => daySheet(T, d => { for (const i of live(T).filter(i => picked.has(i.id) && i.day !== d).sort((a, b) => a.day - b.day || a.order - b.order)) Object.assign(i, { order: nextOrder(T, d), day: d, u: tick(i) }); picked = new Set(); save(); }) }, '다른 날로 이동'));
-    }
-    bottom();
-    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '일정 편집')), h('button', { class: 'pill sm on', onclick: () => back('trip/' + t.id) }, '완료')), dayBar(t), box, foot]];
-  },
+  edit(t) { return SCREENS.trip(t); }, // 휴대폰에서는 일정 화면 그대로 고친다
   add(t) {
     const host = h('div', { class: 'host' });
     const input = h('input', { type: 'search', id: 'q', placeholder: '관광지/맛집/숙소 검색', 'aria-label': '장소 검색', enterkeyhint: 'search', value: add.q || '' });
@@ -399,18 +402,51 @@ const SCREENS = {
   }
 };
 /* 순서 끌기: 날짜 머리글을 넘으면 그 날로 옮겨진다. */
-function dragRow(row, box, commit) {
-  const grip = row.querySelector('.grip');
-  const shift = dir => { const o = dir < 0 ? row.previousElementSibling : row.nextElementSibling; if (!o || dir < 0 && o === box.firstElementChild) return; dir < 0 ? o.before(row) : o.after(row); };
-  grip.onkeydown = e => { const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (d) { e.preventDefault(); shift(d); grip.focus(); commit(); } };
+/* 휴대폰 일정 편집: 카드를 눌러 고르고, 손잡이로 끌어 옮긴다. */
+function phoneRow(i, cls, no) {
+  const memo = i.cat === 'memo', name = memo ? '메모' : i.name, sub = memo ? i.memo.slice(0, 40) : i.cat === 'flight' ? flightLine(i) || '항공편' : [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · ');
+  const box = h('input', { type: 'checkbox', checked: picked.has(i.id), 'aria-label': `${name} 선택`, onchange: () => { box.checked ? picked.add(i.id) : picked.delete(i.id); row.classList.toggle('pick', box.checked); $('.foot').replaceWith(editFoot()); } });
+  const row = h('div', { class: `${cls} er${picked.has(i.id) ? ' pick' : ''}`, 'data-id': i.id, ...(no ? { 'data-it': i.id } : {}) }, memo ? h('span', { class: 'no dot' }) : no ? h('span', { class: 'no', style: catColor(i.cat) }, String(no)) : h('span', { class: 'no air' }, svg(ICON.plane)),
+    h('label', { class: 'card' }, box, h('span', { class: 't' }, h('b', {}, name), h('small', {}, sub))), h('button', { class: 'grip', 'aria-label': `${name} 순서 변경, 위아래 화살표 키 사용` }, svg(ICON.grip)));
+  dragRow(row); return row;
+}
+function editFoot() {
+  const n = picked.size, T = curTrip();
+  return h('div', { class: 'foot duo' }, h('button', { class: 'cta gray del', disabled: !n, onclick: () => { const olds = T.items.filter(i => picked.has(i.id) && !i.del); olds.forEach(i => dropItem(T, i.id)); picked = new Set(); save(); undoable(T, olds, `${olds.length}개를 삭제했어요`); } }, n ? `${n}개 삭제` : '삭제'),
+    h('button', { class: 'cta' + (n ? '' : ' gray'), disabled: !n, onclick: () => daySheet(T, d => { for (const i of live(T).filter(i => picked.has(i.id) && i.day !== d).sort((a, b) => a.day - b.day || a.order - b.order)) Object.assign(i, { order: nextOrder(T, d), day: d, u: tick(i) }); picked = new Set(); save(); }) }, '다른 날로 이동'));
+}
+// 끌어 놓은 차례를 저장하고, 화면을 새로 그리지 않고 번호와 세로선만 맞춘다.
+function keepOrder() {
+  const T = curTrip(); if (!T) return;
+  document.querySelectorAll('.scroll .day').forEach(sec => { let no = 0; const l = [...sec.querySelectorAll('.it')], d = +sec.dataset.day;
+    l.forEach((e, k) => { e.classList.toggle('first', !k); e.classList.toggle('last', k === l.length - 1); if (e.dataset.it) e.querySelector('.no').textContent = ++no;
+      const i = T.items.find(x => x.id === e.dataset.id); if (i && !i.del && (i.day !== d || i.order !== k)) Object.assign(i, { day: d, order: k, u: tick(i) }); }); });
+  persist(); drawMap();
+}
+function dragRow(row) {
+  const grip = row.querySelector('.grip'), line = () => [...document.querySelectorAll('.scroll .dayh,.scroll .it')].filter(e => e !== row);
+  grip.onkeydown = e => {
+    const up = e.key === 'ArrowUp'; if (!up && e.key !== 'ArrowDown') return; e.preventDefault();
+    const sec = row.parentNode, near = up ? row.previousElementSibling : row.nextElementSibling;
+    if (near?.classList.contains('it')) up ? near.before(row) : near.after(row);
+    else if (up) { const p = sec.previousElementSibling; if (!p?.classList.contains('day')) return; [...p.querySelectorAll('.dayh,.it')].pop().after(row); }
+    else { const n = sec.nextElementSibling; if (!n?.classList.contains('day')) return; n.querySelector('.dayh').after(row); }
+    keepOrder(); grip.focus();
+  };
   grip.onpointerdown = e => {
-    if (e.button) return; e.preventDefault(); row.classList.add('drag'); let y = e.clientY, on = true;
-    const place = () => { for (const o of box.children) { if (o === row) continue; const r = o.getBoundingClientRect();
-      if (y >= r.top && y <= r.bottom) { const up = y < r.top + r.height / 2 && o !== box.firstElementChild; if (up ? o.previousElementSibling !== row : o.nextElementSibling !== row) up ? o.before(row) : o.after(row); break; } } };
+    if (e.button || drag) return; e.preventDefault(); drag = { row }; row.classList.add('drag'); const s = $('.scroll'), r0 = row.getBoundingClientRect(), off = e.clientY - r0.top - r0.height / 2; let y = e.clientY;
+    const place = () => {
+      const l = line(), a = l.filter(o => { const r = o.getBoundingClientRect(); return r.top + r.height / 2 < y - off; }).pop() || l[0];
+      if (a.nextElementSibling !== row) a.after(row);
+      row.style.transform = ''; const r = row.getBoundingClientRect(); row.style.transform = `translateY(${y - off - r.top - r.height / 2}px)`;
+    };
     const mv = v => { if (v.pointerId === e.pointerId) { y = v.clientY; place(); } };
-    const tick = () => { if (!on) return; const r = box.getBoundingClientRect(), k = y < r.top + 50 ? -8 : y > r.bottom - 50 ? 8 : 0; if (k) { box.scrollTop += k; place(); } requestAnimationFrame(tick); };
-    const end = v => { if (v.pointerId !== e.pointerId) return; on = false; row.classList.remove('drag'); removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); commit(); };
-    addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end); tick();
+    const roll = () => { if (drag?.row !== row) return; const k = y < $('.strip').getBoundingClientRect().bottom + 40 ? -8 : y > s.getBoundingClientRect().bottom - 50 ? 8 : 0; if (k) { s.scrollTop += k; place(); } requestAnimationFrame(roll); };
+    const end = v => {
+      if (v.pointerId !== e.pointerId) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+      drag = null; row.classList.remove('drag'); row.style.transform = ''; if (!row.isConnected) return; keepOrder(); if (later && !sheet.open) render();
+    };
+    addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end); roll();
   };
 }
 function cardSpy() {
@@ -526,7 +562,8 @@ function tripSheet(t) {
 // 일정은 주소의 # 뒤에 담는다. 이 부분은 서버로 전송되지 않는다.
 async function pipe(b, s) { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(s)).arrayBuffer()); }
 async function encode(t) { let s = ''; for (const x of await pipe(new TextEncoder().encode(JSON.stringify(t)), new CompressionStream('deflate-raw'))) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-async function decode(s) { return clean(JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), new DecompressionStream('deflate-raw'))))); }
+async function unpack(s) { return JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)), new DecompressionStream('deflate-raw')))); }
+const decode = async s => clean(await unpack(s));
 const LOCAL = /^(localhost|127\.|192\.168\.|10\.|$)/.test(location.hostname);
 const localNote = () => LOCAL && h('p', { class: 'err' }, '지금은 인터넷에 올리지 않은 상태라 링크를 눌러서는 열리지 않아요. 앱을 게시한 뒤에 보낸 링크라야 일행이 열 수 있어요.');
 function shareSheet() {
@@ -534,7 +571,7 @@ function shareSheet() {
   const copy = h('button', { class: 'opt', onclick: copySheet }, '지금 일정만 사본으로 보내기');
   if (!t.room) return openSheet(h('h2', {}, 'Together'), h('p', {}, '링크로 들어온 일행과 일정, 체크리스트, 가계부를 실시간으로 함께 써요. 누가 고치면 모두의 화면에 바로 반영됩니다.'), h('p', {}, '내용은 암호화해서 공유 서버에 올라가요. 링크를 가진 사람은 누구나 보고 고칠 수 있으니 일행에게만 보내 주세요.'),
     h('button', { class: 'cta', onclick: () => { curTrip().room = newSecret(); save(); shareSheet(); } }, '실시간 공유 시작'), copy);
-  const url = location.origin + location.pathname + '#r=' + t.room, box = h('textarea', { id: 'shareUrl', rows: 2, readonly: true, 'aria-label': '초대 링크' }); box.value = url;
+  const url = baseUrl() + '#r=' + t.room, box = h('textarea', { id: 'shareUrl', rows: 2, readonly: true, 'aria-label': '초대 링크' }); box.value = url;
   openSheet(h('h2', {}, '일행 초대'), h('p', {}, '이 링크를 일행에게 보내면 함께 일정을 짤 수 있어요. 아이폰 홈 화면 앱에서는 첫 화면의 [일행에게 받은 일정 열기]에 붙여넣으면 돼요.'), linked() && h('p', {}, '링크를 가진 사람은 누구나 이 여행을 보고 고칠 수 있으니 일행에게만 보내 주세요.'), localNote(), box,
     h('div', { class: navigator.share ? 'g2' : '', style: 'margin-top:14px' }, h('button', { class: 'cta' + (navigator.share ? ' gray' : ''), onclick: () => copyText(url, box) }, '링크 복사'), navigator.share && h('button', { class: 'cta', onclick: () => navigator.share({ title: t.name, url }).then(() => sheet.close(), () => {}) }, '보내기')),
     copy, h('button', { class: 'opt red', onclick: () => { const T = curTrip(); if (!confirm(linked() ? '일행과 공유를 끌까요? 지금까지의 일정은 양쪽에 남고, 이후 바뀐 내용은 내 기기끼리만 주고받아요.' : '이 기기에서 실시간 공유를 끌까요? 지금까지의 일정은 남고, 이후 바뀐 내용은 주고받지 않습니다.')) return; disconnect(t.id); delete T.room; hubSet(T); sheet.close(); save(); } }, linked() ? '일행과 공유 끄기' : '이 기기에서 실시간 공유 끄기'));
@@ -542,7 +579,7 @@ function shareSheet() {
 async function copyText(url, box) { try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요'); sheet.close(); } catch { box.select(); toast('자동 복사가 막혔어요. 선택된 링크를 직접 복사해 주세요.'); } }
 const snapshot = t => { const { room, ...x } = t; return { ...x, items: t.items.filter(i => i.cat !== 'talk') }; }; // 사본에는 초대 열쇠와 옛 대화 기록을 넣지 않는다.
 async function copySheet() {
-  const t = curTrip(); let url; try { url = location.origin + location.pathname + '#t=' + await encode(snapshot(t)); } catch { return toast('이 브라우저에서는 링크를 만들 수 없습니다. 업데이트해 주세요.'); }
+  const t = curTrip(); let url; try { url = baseUrl() + '#t=' + await encode(snapshot(t)); } catch { return toast('이 브라우저에서는 링크를 만들 수 없습니다. 업데이트해 주세요.'); }
   const box = h('textarea', { id: 'shareUrl', rows: 3, readonly: true, 'aria-label': '공유 링크' }); box.value = url;
   openSheet(h('h2', {}, '일정 사본 보내기'), h('p', {}, '링크를 받은 일행은 일정을 보고 고칠 수 있어요. 고친 뒤 다시 보내 준 링크를 열면 내 일정과 합쳐집니다.'), h('p', {}, '보낸 시점의 일정이 담겨요. 이후 바꾼 내용은 링크를 다시 보내야 전달되고, 링크를 가진 사람은 메모까지 볼 수 있어요.'),
     LOCAL && h('p', { class: 'err' }, '지금은 인터넷에 올리지 않은 상태라 링크를 눌러서는 열리지 않아요. 일행도 이 앱을 쓰고 있다면 [받은 일정 열기]에 붙여넣어 열 수 있어요.'), box,
@@ -566,14 +603,15 @@ function receive(t) {
       persist(); sheet.close(); fitKey = ''; toast(mine ? '일정을 합쳤어요' : '일정을 추가했어요'); if (location.hash === '#/trip/' + t.id) render(); else go('trip/' + t.id); } }, t.room ? '참여하기' : mine ? '합치기' : '추가')));
 }
 async function fromHash() {
-  const m = location.hash.match(/^#([trdjv])=([\w-]*)/); history.replaceState(null, '', location.pathname); route = ['home']; add = null; render();
+  const m = location.hash.match(/^#([trdjvm])=([\w-]*)/); history.replaceState(null, '', location.pathname); route = ['home']; add = null; render();
+  if (m[1] === 'm') return openMoved(m[2]);
   if (m[1] === 'v') return back('view/' + m[2]); if (m[1] === 'j') return openInvite(m[2]); if (m[1] === 'r') return joinRoom(m[2]); if (m[1] === 'd') return joinLink(m[2]);
   try { receive(await decode(m[2])); } catch { toast('일정 링크를 읽지 못했어요. 링크가 잘렸을 수 있습니다.'); }
 }
 sheet.addEventListener('close', () => setTimeout(() => { if (later && !sheet.open) render(); }));
 addEventListener('hashchange', onRoute);
 Object.assign(SCREENS, EXTRA_SCREENS);
-onRoute(); hubOpen();
+onRoute(); hubOpen(); moveNotice();
 // 새 버전을 받으면 알린다. 처음 설치할 때는 알리지 않고, 입력창이나 다른 알림이 떠 있으면 끝난 뒤에 보여 준다.
 function newVersion() { if (document.hidden || sheet.open || !$('#toast').hidden) return setTimeout(newVersion, 1000); toast('버전이 업데이트됐어요!', ['새로고침', () => location.reload()]); }
 if ('serviceWorker' in navigator && isSecureContext) {
