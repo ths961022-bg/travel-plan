@@ -39,7 +39,7 @@ function clean(t) {
   const geo = o => Number.isFinite(o.lat) && Number.isFinite(o.lng) && Math.abs(o.lat) <= 90 && Math.abs(o.lng) <= 180;
   if (!t || typeof t !== 'object' || !/^[a-z0-9]{1,40}$/.test(t.id) || !Array.isArray(t.items) || !/^\d{4}-\d{2}-\d{2}$/.test(t.start) || isNaN(Date.parse(t.start))) throw new Error('형식 오류');
   const stamp = v => Math.min(num(v), Date.now() + 864e5), id = v => /^[a-z0-9]{1,40}$/.test(v) ? v : '', hm = v => /^\d\d:\d\d$/.test(v) ? v : '', ymd = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)) ? v : '';
-  return { id: t.id, name: str(t.name, 60) || '이름 없는 여행', start: t.start, days: Math.min(60, Math.max(1, Math.trunc(num(t.days)))), u: stamp(t.u), ...(/^~?[\w-]{22}$/.test(t.room) ? { room: t.room } : {}), ...(typeof t.bud === 'number' && t.bud >= 0 && t.bud < 1e13 ? { bud: Math.round(t.bud) } : {}),
+  return { id: t.id, name: str(t.name, 60) || '이름 없는 여행', start: t.start, days: Math.min(60, Math.max(1, Math.trunc(num(t.days)))), u: stamp(t.u), ...(/^~?[\w-]{22}$/.test(t.room) ? { room: t.room } : {}), ...(typeof t.bud === 'number' && t.bud >= 0 && t.bud < 1e13 ? { bud: Math.round(t.bud) } : {}), ...(t.lock === 1 || t.lock === 0 ? { lock: t.lock } : {}),
     cities: (Array.isArray(t.cities) ? t.cities : []).slice(0, 20).filter(c => c && geo(c)).map(c => ({ name: str(c.name, 60), lat: c.lat, lng: c.lng })),
     items: t.items.slice(0, 5000).filter(i => i && /^[a-z0-9]{1,40}$/.test(i.id)).map(i => {
       const o = { id: i.id, u: stamp(i.u) }; if (i.del) return { ...o, del: 1 };
@@ -48,6 +48,7 @@ function clean(t) {
       if (cat === 'flight') Object.assign(o, { from: str(i.from, 30), to: str(i.to, 30), end: hm(i.end), ...(/^[A-Z]{3}$/.test(i.fa) ? { fa: i.fa } : {}), ...(/^[A-Z]{3}$/.test(i.ta) ? { ta: i.ta } : {}) }); // fa, ta: 출발·도착 공항 코드
       if (str(i.code, 40).trim()) o.code = str(i.code, 40); if (/^https?:\/\/[^\s]+$/i.test(i.url) && i.url.length <= 1100) o.url = i.url; // 예약번호와 바우처 링크
       if (cat === 'book') o.kind = Object.hasOwn(BK, i.kind) ? i.kind : 'etc';
+      if (cat === 'wish') o.kind = Object.hasOwn(CATS, i.kind) ? i.kind : 'see';
       if (cat === 'check') o.done = !!i.done;
       if (cat === 'talk') Object.assign(o, { by: id(i.by), at: stamp(i.at) });
       if (cat === 'cost') Object.assign(o, { amt: Math.max(0, num(i.amt)), cur: Object.hasOwn(CURS, i.cur) ? i.cur : 'KRW', rate: num(i.rate) > 0 ? i.rate : 1, type: Object.hasOwn(COST, i.type) ? i.type : 'etc', payer: id(i.payer), who: (Array.isArray(i.who) ? i.who : []).map(id).filter(Boolean).slice(0, 50), date: ymd(i.date), detail: str(i.detail, 100), done: !!i.done });
@@ -64,7 +65,7 @@ const tick = o => Math.max(Date.now(), (o?.u || 0) + 1); // 기기 시계가 조
 addEventListener('storage', e => { if (e.key === KEY && e.newValue) { state = JSON.parse(e.newValue); if (!$('#sheet').open) render(); } });
 // 장소마다 더 나중에 고친 쪽을 남긴다.
 function mergeInto(a, b, tie) { // tie: 수정시각이 같을 때도 b를 따른다
-  if (b.u > a.u || tie && b.u === a.u) Object.assign(a, { name: b.name, start: b.start, days: b.days, cities: b.cities, u: b.u, ...(b.bud != null ? { bud: b.bud } : {}) }); // 예산을 모르는 옛 버전이 보낸 것은 예산을 지우지 않는다
+  if (b.u > a.u || tie && b.u === a.u) Object.assign(a, { name: b.name, start: b.start, days: b.days, cities: b.cities, u: b.u, ...(b.bud != null ? { bud: b.bud } : {}), ...(b.lock != null ? { lock: b.lock } : {}) }); // 예산과 잠금을 모르는 옛 버전이 보낸 것은 지우지 않는다
   if (b.room) a.room = b.room;
   const at = new Map(a.items.map((i, k) => [i.id, k]));
   for (const i of b.items) { const k = at.get(i.id); if (k === undefined) { at.set(i.id, a.items.length); a.items.push(i); } else if (i.u > a.items[k].u || tie && i.u === a.items[k].u) a.items[k] = i; }
@@ -173,8 +174,8 @@ $('#mapBox').append(locBtn());
 /* ---------- 화면 이동 ---------- */
 let route = ['home'], day = 0, draft = null, add = null, picked = new Set();
 const go = p => { location.hash = '/' + p; }, back = p => location.replace('#/' + p);
-const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost', 'set', 'book', 'copy', 'paper'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : route[0] === 'view' ? viewing?.t : null;
-const PLAIN = new Set(['set', 'book', 'copy', 'paper']); // 지도 없이 여는 휴대폰 화면
+const ROUTES = ['trip', 'map', 'edit', 'add', 'check', 'cost', 'set', 'book', 'copy', 'paper', 'wish'], curTrip = () => ROUTES.includes(route[0]) ? state.trips.find(t => t.id === route[1]) : route[0] === 'view' ? viewing?.t : null;
+const PLAIN = new Set(['set', 'book', 'copy', 'paper', 'wish']); // 지도 없이 여는 휴대폰 화면
 const scrolls = {};
 // 앱을 처음 연 기기에는 예시 여행 카드를 하나 넣어 둔다. 지우면 다시 생기지 않는다.
 function firstExample() {
@@ -199,7 +200,7 @@ function onRoute() {
     return back('trip/example5days');
   }
   if (route[1] !== old[1]) { const t = route[0] === 'view' ? null : curTrip(); day = t ? Math.max(0, todayIdx(t)) : 0; focusId = null; if (t) delete scrolls['trip/' + t.id]; }
-  if (route[0] === 'add') { day = +route[2] || 0; add = { mode: '', results: [], sel: [], fit: 0, cat: route[3] || 'see', msg: '' }; } else add = null;
+  if (route[0] === 'add') { if (route[2] !== 'w') day = +route[2] || 0; add = { mode: '', results: [], sel: [], fit: 0, cat: route[3] || 'see', msg: '', wish: route[2] === 'w' }; } else add = null;
   // 휴대폰의 일정과 일정 편집은 같은 화면이다. 편집을 켜고 꺼도 보던 장소가 제자리에 있게 한다
   const same = ['trip', 'edit'].includes(route[0]) && ['trip', 'edit'].includes(old[0]) && route[1] === old[1], at = same && seen();
   if (route[0] === 'edit') { picked = new Set(); delete scrolls[route.join('/')]; }
@@ -213,8 +214,9 @@ function render() {
   if (r === 'dates' && !draft || r === 'been' && wide.matches) return back('');
   if (r === 'dates' && wide.matches && !draft.edit) return back('city');
   if ((r === 'map' || r === 'edit' || PLAIN.has(r)) && wide.matches) return back('trip/' + route[1]);
+  if (['edit', 'add', 'copy'].includes(r) && curTrip().lock && !add?.wish) { toast('잠긴 일정이에요', ['잠금 풀기', lockAsk]); return back('trip/' + route[1]); }
   later = false;
-  const t = curTrip(); if (t && day >= dayCount(t)) day = 0;
+  const t = curTrip(); document.body.classList.toggle('locked', !!t?.lock); if (t && day >= dayCount(t)) day = 0;
   if (t) connect(t);
   document.body.classList.toggle('withmap', !!t && !EXTRA_SCREENS[r] && !PLAIN.has(r)); document.body.dataset.screen = SCREENS[r] ? r : 'home'; drawTop(t);
   $('#mapStore').append(mapEl);
@@ -236,7 +238,7 @@ const dayChips = (t, pick) => [...Array(dayCount(t)).keys()].map(d => h('button'
 function dayBar(t) {
   const now = todayIdx(t);
   return h('div', { class: 'dbar' }, h('div', { class: 'days', role: 'group', 'aria-label': '날짜' }, [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('button', { 'data-d': d, 'aria-pressed': String(d === day), onclick: () => jump(d) }, h('b', {}, `day ${d + 1}`), h('span', {}, `${md(x)}/${wd(x)}`), d === now && h('i', { title: '오늘' })); })),
-    route[0] === 'edit' ? h('button', { class: 'e on', onclick: () => back('trip/' + t.id) }, '완료') : route[0] === 'trip' && live(t).length > 0 && h('button', { class: 'e', onclick: () => go('edit/' + t.id) }, '편집'));
+    route[0] === 'edit' ? h('button', { class: 'e on', onclick: () => back('trip/' + t.id) }, '완료') : route[0] === 'trip' && live(t).length > 0 && h('button', { class: 'e', onclick: () => t.lock ? lockAsk() : go('edit/' + t.id) }, t.lock ? '잠김' : '편집'));
 }
 // 휴대폰의 작은 지도와 날짜 줄. 지도는 접어 둘 수 있고, 접은 상태를 기기가 기억한다. 접어 두면 구글 지도도 열지 않는다.
 const FOLD_KEY = 'travel-nomap'; let folded = false; try { folded = localStorage.getItem(FOLD_KEY) === '1'; } catch { /* 저장 공간을 못 쓰면 펼친 채로 둔다 */ }
@@ -374,7 +376,7 @@ const SCREENS = {
         out, ed ? h('p', { class: 'drop0' }, '여기로 끌어 놓을 수 있어요') : h('div', { class: 'two' }, h('button', { onclick: () => go(`add/${t.id}/${d}`) }, '장소 추가'), h('button', { onclick: () => memoSheet(d) }, '메모 추가')));
     });
     if (!ed) setTimeout(() => wxLoad(t));
-    return [[bar(ed ? 'trip/' + t.id : '', h('span', { class: 't' }, homeBtn()), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => go('set/' + t.id))),
+    return [[bar(ed ? 'trip/' + t.id : '', h('span', { class: 't' }, homeBtn()), !ed && lockBtn(t), icon('share', '공유', shareSheet), icon('map', '지도로 보기', () => go('map/' + t.id), 'maponly'), icon('menu', '메뉴', () => go('set/' + t.id))),
       h('div', { class: 'scroll', style: 'position:relative' }, h('div', { class: 'head' }, nameSpot(t), dateSpot(t), t.room && syncOn() && h('p', { id: 'syncState', role: 'status', 'data-s': conns.get(t.id)?.state || 'wait' }, STATES[conns.get(t.id)?.state || 'wait']),
         h('div', { class: 'pills' }, h('button', { class: 'pill blue mob', onclick: shareSheet }, '+ Together'), extraPills(t)), !ed && cpAsk(t)),
         strip(t, host, () => go('map/' + t.id)), secs, h('div', { style: 'height:30vh' })), ed ? editFoot() : stayBtn(t)], host];
@@ -392,6 +394,7 @@ const SCREENS = {
   book(t) { return bkScreen(t); },
   copy(t) { return cpScreen(t); },
   paper(t) { return paperScreen(t); },
+  wish(t) { return wishScreen(t); },
   been() { return beenScreen(); },
   set(t) { // 휴대폰의 여행 설정. 저장 버튼 없이 고치는 대로 저장한다
     const ok = h('small', { class: 'setok', role: 'status' }), name = h('input', { class: 'nmin', maxlength: 60, value: t.name, enterkeyhint: 'done' }); let wait;
@@ -399,8 +402,8 @@ const SCREENS = {
     name.oninput = () => { ok.textContent = ''; clearTimeout(wait); wait = setTimeout(keep, 400); };
     name.onblur = () => { keep(); if (!name.value.trim()) { name.value = state.trips.find(x => x.id === t.id)?.name || ''; toast('여행 이름은 비워 둘 수 없어요'); } };
     name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) name.blur(); };
-    const open = calSt?.id === t.id;
-    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '여행 설정')), ok), h('div', { class: 'scroll' }, h('div', { class: 'wrap setp' }, h('label', {}, '여행 이름', name), h('b', { class: 'lb' }, '여행 날짜'),
+    const open = calSt?.id === t.id; if (t.lock) name.disabled = true;
+    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '여행 설정')), ok), h('div', { class: 'scroll' }, h('div', { class: 'wrap setp' }, t.lock && h('div', { class: 'lockn' }, h('span', {}, '잠긴 일정이라 이름과 날짜를 바꿀 수 없어요.'), h('button', { onclick: lockAsk }, '잠금 풀기')), h('label', {}, '여행 이름', name), h('b', { class: 'lb' }, '여행 날짜'),
       h('button', { class: 'rowb', 'aria-expanded': String(open), onclick: () => calOpen(t) }, `${period(t.start, t.days)} · ${t.days}일`, h('span', {}, open ? '접기' : '변경')), open && monthCal(t),
       h('div', { class: 'setm' }, h('button', { class: 'opt', onclick: () => go('copy/' + t.id) }, '지난 여행에서 가져오기'), h('button', { class: 'opt', onclick: importSheet }, '일행에게 받은 일정 합치기'), h('button', { class: 'opt red', onclick: () => dropTrip(t) }, '여행 삭제'))))]];
   },
@@ -410,7 +413,7 @@ const SCREENS = {
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) find(input.value); };
     const chip = (m, n) => h('button', { 'aria-pressed': String(add.mode === m), onclick: () => { if (m === 'mine') { add.mode = m; add.results = []; add.msg = ''; add.pt = null; render(); } else nearby(m); } }, n);
     const x = dt(t.start, day);
-    return [[bar('trip/' + t.id, input, icon('search', '검색', () => find(input.value))), h('div', { class: 'addmap' }, host),
+    return [[bar(add.wish ? 'wish/' + t.id : 'trip/' + t.id, input, icon('search', '검색', () => find(input.value))), h('div', { class: 'addmap' }, host),
       h('div', { class: 'chips' }, chip('eat', '맛집'), chip('see', '관광'), chip('stay', '숙소'), chip('shop', '쇼핑'), chip('mine', '나만의 장소')),
       h('div', { class: 'scroll' }, h('div', { class: 'list' }, add.mode === 'mine' ? mineForm() : [add.msg && h('div', { class: 'none' }, add.msg),
         !add.msg && !add.results.length && h('div', { class: 'none' }, '이름으로 검색하거나, 위 버튼으로 지도에 보이는 곳 주변을 찾아보세요. 구글 지도의 긴 주소를 붙여넣어도 됩니다.'),
@@ -418,8 +421,8 @@ const SCREENS = {
           h('button', { class: 'pill sm' + (add.sel.includes(r) ? ' on' : ''), 'aria-label': `${r.name} ${add.sel.includes(r) ? '선택 취소' : '선택'}`, onclick: () => toggle(r) }, add.sel.includes(r) ? '취소' : '선택')))])),
       add.sel.length > 0 && h('div', { class: 'picked' }, add.sel.map(r => h('button', { 'aria-label': `${r.label || r.name} 빼기`, onclick: () => toggle(r) }, (r.label || r.name) + ' ×'))),
       h('div', { class: 'foot' }, h('button', { class: 'cta', disabled: !add.sel.length, onclick: () => {
-        t = curTrip(); for (const r of add.sel) t.items.push({ id: uid(), day, order: nextOrder(t, day), time: '', memo: '', u: Date.now(), ...toItem(r) });
-        persist(); back('trip/' + t.id); } }, `day ${day + 1} (${md(x)}/${wd(x)})에 ${add.sel.length ? add.sel.length + '곳 ' : ''}추가`))], host];
+        t = curTrip(); if (add.wish) return wishAdd(t, add.sel); if (lockStop()) return; for (const r of add.sel) t.items.push({ id: uid(), day, order: nextOrder(t, day), time: '', memo: '', u: Date.now(), ...toItem(r) });
+        persist(); back('trip/' + t.id); } }, add.wish ? `${add.sel.length ? add.sel.length + '곳 ' : ''}찜하기` : `day ${day + 1} (${md(x)}/${wd(x)})에 ${add.sel.length ? add.sel.length + '곳 ' : ''}추가`))], host];
   }
 };
 /* 순서 끌기: 날짜 머리글을 넘으면 그 날로 옮겨진다. */
@@ -560,6 +563,7 @@ function timeSlot(value) {
   show(!!value); return { el, input };
 }
 function itemSheet(i) {
+  if (lockStop()) return;
   const t = curTrip(); let cat = i.cat;
   const name = h('input', { value: i.name, maxlength: 100 }), slot = timeSlot(i.time), time = slot.input, memo = h('textarea', { rows: 3, maxlength: 1000, placeholder: '예약번호, 준비물 등' }), sel = h('select', {}, [...Array(dayCount(t)).keys()].map(d => { const x = dt(t.start, d); return h('option', { value: d, selected: d === i.day }, `day ${d + 1} · ${md(x)}/${wd(x)}`); }));
   memo.value = i.memo;
@@ -570,15 +574,17 @@ function itemSheet(i) {
       const T = curTrip(), x = T.items.find(v => v.id === i.id); if (!x || x.del) { sheet.close(); return toast('이미 삭제된 장소입니다'); }
       const d = +sel.value; if (d !== x.day) x.order = nextOrder(T, d); Object.assign(x, { name: n, cat, day: d, time: time.value, memo: memo.value.trim(), u: tick(x) }); sheet.close(); save(); } }, '저장')));
 }
-function remove(i, label) { const t = curTrip(), old = t.items.find(x => x.id === i.id); sheet.close(); if (!old || old.del) return save(); dropItem(t, i.id); save(); undoable(t, [old], `'${label.slice(0, 20)}' 삭제했어요`); } // 일행에게도 삭제가 전달되도록 표시만 남긴다.
+function remove(i, label) { if (lockStop()) return; const t = curTrip(), old = t.items.find(x => x.id === i.id); sheet.close(); if (!old || old.del) return save(); dropItem(t, i.id); save(); undoable(t, [old], `'${label.slice(0, 20)}' 삭제했어요`); } // 일행에게도 삭제가 전달되도록 표시만 남긴다.
 const itDel = (i, label) => h('button', { class: 'idel', 'aria-label': `${label} 삭제`, onclick: () => remove(i, label) }, '×');
 function memoSheet(d, i) {
+  if (lockStop()) return;
   const m = h('textarea', { rows: 5, maxlength: 1000, 'aria-label': '메모', placeholder: '이동 방법, 챙길 것 등을 적어 두세요' }); m.value = i?.memo || '';
   openSheet(h('h2', {}, i ? '메모 수정' : '메모 추가'), m, h('div', { class: i ? 'g2' : '', style: 'margin-top:14px' }, i && h('button', { class: 'cta gray', onclick: () => remove(i, '메모') }, '삭제'), h('button', { class: 'cta', onclick: () => {
     const v = m.value.trim(); if (!v) return toast('메모를 입력하세요'); const t = curTrip(), x = i && t.items.find(y => y.id === i.id);
     if (x) Object.assign(x, { memo: v, u: tick(x) }); else t.items.push({ id: uid(), cat: 'memo', day: d, order: nextOrder(t, d), name: '메모', time: '', memo: v, u: Date.now() }); sheet.close(); save(); } }, '저장')));
 }
 function dropTrip(t) { // 지운 직후에는 알림의 [되돌리기]로 그대로 살릴 수 있다
+  if (tripOf(t.id)?.lock) { if (sheet.open) sheet.close(); return toast('잠긴 여행이에요. 일정에서 잠금을 풀고 지워 주세요.'); }
   if (!confirm(`'${t.name}' 여행을 ${linked() && !solo(t.id) ? me ? '내 계정에서' : '연결된 내 기기 모두에서' : '이 기기에서'} 삭제할까요?${isTeam(t) || t.room && !linked() ? ' 일행의 일정은 그대로 남아요.' : ''}`)) return;
   const old = state.trips.find(x => x.id === t.id); if (!old) return; disconnect(t.id); hubDrop(t.id); flTripGone(t.id); state.trips = state.trips.filter(x => x.id !== t.id); persist(); if (sheet.open) sheet.close(); if (route[0] === 'home') render(); else back('');
   toast(`'${t.name.slice(0, 20)}' 삭제했어요`, ['되돌리기', () => { if (!state.trips.some(x => x.id === old.id)) { state.trips.push(old); hubSet(old); persist(); } if (route[0] === 'home') render(); toast('되돌렸어요'); }]);
@@ -586,11 +592,11 @@ function dropTrip(t) { // 지운 직후에는 알림의 [되돌리기]로 그대
 const tripDel = t => h('button', { class: 'tdel', 'aria-label': `${t.name} 여행 삭제`, title: '여행 삭제', onclick: e => { e.stopPropagation(); dropTrip(t); } }, '×');
 /* 휴대폰: 여행 이름과 날짜를 그 자리에서 고친다 */
 let calSt = null; // 펼친 달력 { id, a, b, m }. 화면을 다시 그려도 고르던 날짜가 남는다
-function commitName(id, v) { const t = state.trips.find(x => x.id === id), n = v.trim(); if (!t || !n || n === t.name) return false; Object.assign(t, { name: n, u: tick(t) }); persist(); return true; }
+function commitName(id, v) { const t = state.trips.find(x => x.id === id), n = v.trim(); if (!t || t.lock || !n || n === t.name) return false; Object.assign(t, { name: n, u: tick(t) }); persist(); return true; }
 function nameSpot(t) {
   const h1 = h('h1', {}), show = () => { const n = state.trips.find(x => x.id === t.id)?.name || t.name; h1.replaceChildren(h('button', { class: 'nm', 'aria-label': `${n} 이름 고치기`, onclick: edit }, n, svg(ICON.pen))); };
   function edit() {
-    const i = h('input', { class: 'nmin', maxlength: 60, 'aria-label': '여행 이름', enterkeyhint: 'done', value: state.trips.find(x => x.id === t.id)?.name || t.name }); let end = false;
+    if (lockStop()) return; const i = h('input', { class: 'nmin', maxlength: 60, 'aria-label': '여행 이름', enterkeyhint: 'done', value: state.trips.find(x => x.id === t.id)?.name || t.name }); let end = false;
     // 화면 전체를 다시 그리지 않는다. 다른 버튼을 눌러 끝냈을 때 그 버튼도 바로 눌리게 한다
     const fin = ok => { if (end) return; end = true; const done = ok && commitName(t.id, i.value); show(); if (done) toast('이름을 바꿨어요'); };
     i.onblur = () => fin(true); i.onkeydown = e => { if (e.isComposing) return; if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); };
@@ -598,7 +604,7 @@ function nameSpot(t) {
   }
   show(); return h1;
 }
-function calOpen(t) { calSt = calSt?.id === t.id ? null : { id: t.id, a: t.start, b: iso(dt(t.start, t.days - 1)), m: t.start.slice(0, 7) }; render(); }
+function calOpen(t) { if (lockStop()) return; calSt = calSt?.id === t.id ? null : { id: t.id, a: t.start, b: iso(dt(t.start, t.days - 1)), m: t.start.slice(0, 7) }; render(); }
 const dateSpot = t => [h('p', { class: 'when1' }, h('button', { class: 'dpk', 'aria-expanded': String(calSt?.id === t.id), 'aria-label': `여행 날짜 ${period(t.start, t.days)} 바꾸기`, onclick: () => calOpen(t) }, `${period(t.start, t.days)} · ${t.days}일`)), calSt?.id === t.id && monthCal(t)];
 function monthCal(t) {
   const c = calSt, f = dt(c.m + '-01'), y = f.getUTCFullYear(), m = f.getUTCMonth(), n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), turn = k => { c.m = iso(new Date(Date.UTC(y, m + k, 1))).slice(0, 7); render(); };
@@ -615,8 +621,8 @@ function monthCal(t) {
 }
 function tripSheet(t) { // PC에서만 쓴다
   const name = h('input', { value: t.name, maxlength: 60 });
-  openSheet(h('h2', {}, '여행 편집'), h('label', {}, '여행 이름', name), h('button', { class: 'cta', onclick: () => { const n = name.value.trim(); if (!n) return toast('여행 이름을 입력하세요'); Object.assign(curTrip(), { name: n, u: tick(curTrip()) }); sheet.close(); save(); } }, '이름 저장'),
-    h('button', { class: 'opt', onclick: () => { draft = { edit: t.id, cities: t.cities, start: t.start, end: iso(dt(t.start, t.days - 1)) }; sheet.close(); go('dates'); } }, '날짜 변경', h('span', {}, period(t.start, t.days))),
+  openSheet(h('h2', {}, '여행 편집'), h('label', {}, '여행 이름', name), h('button', { class: 'cta', onclick: () => { if (lockStop()) return; const n = name.value.trim(); if (!n) return toast('여행 이름을 입력하세요'); Object.assign(curTrip(), { name: n, u: tick(curTrip()) }); sheet.close(); save(); } }, '이름 저장'),
+    h('button', { class: 'opt', onclick: () => { if (lockStop()) return; draft = { edit: t.id, cities: t.cities, start: t.start, end: iso(dt(t.start, t.days - 1)) }; sheet.close(); go('dates'); } }, '날짜 변경', h('span', {}, period(t.start, t.days))),
     h('button', { class: 'opt', onclick: importSheet }, '일행에게 받은 일정 합치기'),
     h('button', { class: 'opt red', onclick: () => dropTrip(t) }, '여행 삭제'));
 }
@@ -640,7 +646,7 @@ function shareSheet() {
     copy, h('button', { class: 'opt red', onclick: () => { const T = curTrip(); if (!confirm(linked() ? '일행과 공유를 끌까요? 지금까지의 일정은 양쪽에 남고, 이후 바뀐 내용은 내 기기끼리만 주고받아요.' : '이 기기에서 실시간 공유를 끌까요? 지금까지의 일정은 남고, 이후 바뀐 내용은 주고받지 않습니다.')) return; disconnect(t.id); delete T.room; hubSet(T); sheet.close(); save(); } }, linked() ? '일행과 공유 끄기' : '이 기기에서 실시간 공유 끄기'));
 }
 async function copyText(url, box) { try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요'); sheet.close(); } catch { box.select(); toast('자동 복사가 막혔어요. 선택된 링크를 직접 복사해 주세요.'); } }
-const snapshot = t => { const { room, ...x } = t; return { ...x, items: t.items.filter(i => i.cat !== 'talk') }; }; // 사본에는 초대 열쇠와 옛 대화 기록을 넣지 않는다.
+const snapshot = t => { const { room, lock, ...x } = t; return { ...x, items: t.items.filter(i => i.cat !== 'talk') }; }; // 사본에는 초대 열쇠와 옛 대화 기록을 넣지 않는다.
 async function copySheet() {
   const t = curTrip(); let url; try { url = baseUrl() + '#t=' + await encode(snapshot(t)); } catch { return toast('이 브라우저에서는 링크를 만들 수 없습니다. 업데이트해 주세요.'); }
   const box = h('textarea', { id: 'shareUrl', rows: 3, readonly: true, 'aria-label': '공유 링크' }); box.value = url;
@@ -662,7 +668,7 @@ function receive(t) {
   const mine = state.trips.some(x => x.id === t.id);
   openSheet(h('h2', {}, t.room ? '이 여행에 참여할까요?' : mine ? '받은 내용을 합칠까요?' : '받은 일정을 추가할까요?'), h('p', {}, `${t.name} · ${period(t.start, t.days)} · 장소 ${live(t).filter(isPlace).length}곳`), mine && h('p', {}, '같은 장소를 양쪽에서 고쳤다면 나중에 고친 내용이 남아요.'),
     h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => sheet.close() }, '취소'), h('button', { class: 'cta', id: 'recvOk', onclick: () => {
-      const k = state.trips.findIndex(x => x.id === t.id); if (k >= 0) mergeInto(state.trips[k], t); else state.trips.push(t); if (t.room || k < 0) hubSet(state.trips.find(x => x.id === t.id));
+      const k = state.trips.findIndex(x => x.id === t.id); if (k >= 0 && state.trips[k].lock && !t.room) { sheet.close(); return toast('잠긴 여행이에요. 일정에서 잠금을 풀고 합쳐 주세요.'); } if (k >= 0) mergeInto(state.trips[k], t); else state.trips.push(t); if (t.room || k < 0) hubSet(state.trips.find(x => x.id === t.id));
       persist(); sheet.close(); fitKey = ''; toast(mine ? '일정을 합쳤어요' : '일정을 추가했어요'); if (location.hash === '#/trip/' + t.id) render(); else go('trip/' + t.id); } }, t.room ? '참여하기' : mine ? '합치기' : '추가')));
 }
 async function fromHash() {

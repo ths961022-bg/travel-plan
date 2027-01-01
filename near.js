@@ -28,7 +28,7 @@ function nearest(t, d) {
   return { was, now: put(best) };
 }
 function nearDay(d) {
-  const T = curTrip(); if (!T) return; if (dayItems(T, d).filter(canMove).length < 2) return toast('시간을 넣지 않은 장소가 2곳부터 정리할 수 있어요');
+  if (lockStop()) return; const T = curTrip(); if (!T) return; if (dayItems(T, d).filter(canMove).length < 2) return toast('시간을 넣지 않은 장소가 2곳부터 정리할 수 있어요');
   const { was, now } = nearest(T, d), a = legsOf(T, was), b = legsOf(T, now); if (a - b < .01) return toast('이미 가장 가까운 순서예요');
   const lay = l => { const t = state.trips.find(x => x.id === T.id); if (!t) return; l.forEach((i, k) => { const x = t.items.find(y => y.id === i.id); if (x && !x.del && x.day === d && x.order !== k) Object.assign(x, { order: k, u: tick(x) }); }); nearShow(d); };
   lay(now); toast(`${kmText(a)}에서 ${kmText(b)}로 줄었어요`, ['되돌리기', () => { lay(was); toast('되돌렸어요'); }]);

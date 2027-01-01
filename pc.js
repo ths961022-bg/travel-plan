@@ -38,7 +38,7 @@ function boardScreen(t) {
   }
   board.append(h('button', { class: 'addday', title: '하루 늘리기', onclick: moreDay }, '+ 하루'));
   const s = conns.get(t.id)?.state || 'wait', c = ex(t, 'check');
-  return [[h('div', { class: 'tool' }, h('span', { class: 'stat' }, `${dayCount(t)}일 · 장소 ${live(t).filter(isPlace).length}곳 · 준비물 ${c.filter(i => i.done).length}/${c.length} · 지출 ${won(total(t))}`), t.room && syncOn() && h('span', { id: 'syncState', role: 'status', 'data-s': s }, STATES[s]), h('span', { class: 'gap' }),
+  return [[h('div', { class: 'tool' }, h('span', { class: 'stat' }, `${dayCount(t)}일 · 장소 ${live(t).filter(isPlace).length}곳 · 준비물 ${c.filter(i => i.done).length}/${c.length} · 지출 ${won(total(t))}`), t.room && syncOn() && h('span', { id: 'syncState', role: 'status', 'data-s': s }, STATES[s]), h('span', { class: 'gap' }), t.lock && h('button', { class: 'btn', onclick: lockAsk }, '잠김 · 풀기'),
     h('button', { class: 'btn', title: '되돌리기 (Ctrl+Z)', 'aria-label': '되돌리기', onclick: undo }, '↶'), h('button', { class: 'btn', title: '다시 하기 (Ctrl+Y)', 'aria-label': '다시 하기', onclick: redo }, '↷'), h('button', { class: 'btn', onclick: helpSheet }, '단축키'),
     h('button', { class: 'btn', onclick: () => bookSheet(day) }, '+ 항공권·숙소'), h('button', { class: 'btn main', onclick: () => openFind() }, '장소 찾기')), board], null];
 }

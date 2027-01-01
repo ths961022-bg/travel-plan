@@ -30,7 +30,7 @@ function placeSheet(i) {
   const t = curTrip(), x = dt(t.start, i.day);
   openSheet(h('h2', {}, i.name), h('p', { class: 'meta' }, [`day ${i.day + 1} · ${md(x)}/${wd(x)}`, i.time, CATS[i.cat][0]].filter(Boolean).join(' · ')), i.memo && h('div', { class: 'memo' }, links(i.memo)),
     hasLoc(i) ? h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => { sheet.close(); day = i.day; focusId = i.id; if (wide.matches) { drawMap(); map?.ease(i, 15); } else if (route[0] === 'map') render(); else go('map/' + t.id); } }, '지도에서 보기'), wayBtn(t, i, 'cta', '길찾기')) : h('p', {}, '위치가 없는 장소라 길찾기를 열 수 없어요.'),
-    h('button', { class: 'opt mid', onclick: () => { const v = curTrip().items.find(y => y.id === i.id); if (!v || v.del) { sheet.close(); return toast('이미 삭제된 장소입니다'); } itemSheet(v); } }, '이름·시간·메모 수정'));
+    !t.lock && h('button', { class: 'opt mid', onclick: () => { const v = curTrip().items.find(y => y.id === i.id); if (!v || v.del) { sheet.close(); return toast('이미 삭제된 장소입니다'); } itemSheet(v); } }, '이름·시간·메모 수정'));
 }
 
 /* 되돌리기: 지운 기록을 더 늦은 시각으로 다시 적어 일행에게도 되돌아가게 한다. */

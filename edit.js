@@ -25,6 +25,7 @@ function note() {
   if (ch.length || span) { undoS.push({ id: t.id, ch, span }); if (undoS.length > 100) undoS.shift(); redoS = []; }
 }
 function travel(from, to, msg) {
+  if (lockStop()) return;
   const t = curTrip();
   for (;;) {
     const k = from.findLastIndex(e => e.id === t.id); if (k < 0) return toast(msg[1]);
@@ -56,13 +57,14 @@ function selBar(t) {
 /* 옮기기·복제·삭제 */
 const renum = (l, d) => l.forEach((x, n) => { if (x.day !== d || x.order !== n) Object.assign(x, { day: d, order: n, u: tick(x) }); });
 function moveItems(ids, d, before) {
+  if (lockStop()) return;
   const t = curTrip(), set = new Set(ids), mv = live(t).filter(i => set.has(i.id)).sort((a, b) => a.day - b.day || a.order - b.order), l = dayItems(t, d).filter(i => !set.has(i.id)), k = before ? l.findIndex(i => i.id === before) : -1;
   if (!mv.length) return; const other = mv.some(i => i.day !== d); l.splice(k < 0 ? l.length : k, 0, ...mv); renum(l, d); day = d; selIds = set; save(); if (other || mv.length > 1) done(`${mv.length > 1 ? mv.length + '개를' : `'${(mv[0].name || '메모').slice(0, 20)}'`} day ${d + 1}로 옮겼어요`);
 }
 function insert(d, news, before) { const t = curTrip(), l = dayItems(t, d), k = before ? l.findIndex(i => i.id === before) : -1; news = news.map(n => ({ time: '', memo: '', ...n, id: uid(), day: d, order: 0, u: Date.now() })); l.splice(k < 0 ? l.length : k, 0, ...news); t.items.push(...news); renum(l, d); day = d; selIds = new Set(news.map(n => n.id)); focusId = news.length === 1 && isPlace(news[0]) ? news[0].id : null; save(); return news; }
-function dupItems() { const l = picks(curTrip()); if (!l.length) return; const d = l.at(-1).day, all = dayItems(curTrip(), d), nx = all[all.findIndex(i => i.id === l.at(-1).id) + 1]; insert(d, l, nx?.id); done(`${l.length}개를 복제했어요`); }
-function delItems() { const t = curTrip(), l = picks(t); if (!l.length) return; l.forEach(i => dropItem(t, i.id)); selIds.clear(); focusId = null; save(); done(l.length > 1 ? `${l.length}개를 삭제했어요` : `'${(l[0].name || '메모').slice(0, 20)}' 삭제했어요`); }
-function setAll(v, m) { picks(curTrip()).filter(i => !v.cat || isPlace(i)).forEach(i => Object.assign(i, v, { u: tick(i) })); save(); if (m) done(m); }
+function dupItems() { if (lockStop()) return; const l = picks(curTrip()); if (!l.length) return; const d = l.at(-1).day, all = dayItems(curTrip(), d), nx = all[all.findIndex(i => i.id === l.at(-1).id) + 1]; insert(d, l, nx?.id); done(`${l.length}개를 복제했어요`); }
+function delItems() { if (lockStop()) return; const t = curTrip(), l = picks(t); if (!l.length) return; l.forEach(i => dropItem(t, i.id)); selIds.clear(); focusId = null; save(); done(l.length > 1 ? `${l.length}개를 삭제했어요` : `'${(l[0].name || '메모').slice(0, 20)}' 삭제했어요`); }
+function setAll(v, m) { if (lockStop()) return; picks(curTrip()).filter(i => !v.cat || isPlace(i)).forEach(i => Object.assign(i, v, { u: tick(i) })); save(); if (m) done(m); }
 
 /* 글을 일정으로: "14:00 도톤보리", "오후 2시 반 점심", "day 2", 구글 지도 긴 주소 */
 const guess = s => /호텔|숙소|체크인|료칸|게스트하우스|리조트/.test(s) ? 'stay' : /공항|역$|터미널|버스|기차|이동/.test(s) ? 'move' : /맛집|식당|아침|점심|저녁|카페|라멘|초밥|스시|커피|술집/.test(s) ? 'eat' : /시장|쇼핑|백화점|아울렛|몰$|마트|상점가/.test(s) ? 'shop' : 'see';
@@ -74,6 +76,7 @@ function parseLine(s) {
   const [name, ...memo] = s.split(/\t+|\s+\/\s+/); return name ? { cat: guess(name), name: name.slice(0, 100), time, memo: memo.join('\n').slice(0, 1000) } : null;
 }
 function addText(txt, d) {
+  if (lockStop()) return 0;
   const t = curTrip(), by = new Map(); let k = 0;
   for (const s of txt.split(/\r?\n/).slice(0, 300)) { const m = s.match(/^\s*(?:day\s*(\d{1,2})|(\d{1,2})\s*일\s*차)(?!\d)\s*[:.\-]?\s*(.*)$/i); let r = s; if (m) { d = Math.min(dayCount(t), Math.max(1, +(m[1] || m[2]))) - 1; r = m[3].replace(/^\(?\d{1,2}[./]\d{1,2}(?:[./]?\s*\(?[일월화수목금토]\)?)?\)?/, ''); } const i = parseLine(r); if (i) { by.set(d, [...(by.get(d) || []), i]); k++; } }
   if (!k) return 0; const ids = []; let n;
@@ -92,16 +95,17 @@ function editRow(i) {
   el.addEventListener('focusout', e => { if (!el.contains(e.relatedTarget)) setTimeout(() => { if (el.isConnected && !el.contains(document.activeElement) && document.hasFocus()) end(true); }); });
   setTimeout(() => { const f = memo ? m : name; if (el.isConnected && !el.contains(document.activeElement)) { f.focus(); f.select(); } }); return el;
 }
-function startEdit(i) { if (i.cat === 'flight') return flightSheet(i.day, i); editId = i.id; selIds = new Set([i.id]); render(); }
-function newMemo(d) { const [n] = insert(d, [{ cat: 'memo', name: '메모', memo: '새 메모' }]); startEdit(n); }
+function startEdit(i) { if (lockStop()) return; if (i.cat === 'flight') return flightSheet(i.day, i); editId = i.id; selIds = new Set([i.id]); render(); }
+function newMemo(d) { if (lockStop()) return; const [n] = insert(d, [{ cat: 'memo', name: '메모', memo: '새 메모' }]); startEdit(n); }
 
 /* 날짜 칸 통째로 다루기 */
-function swapDays(a, b) { const t = curTrip(), x = dayItems(t, a), y = dayItems(t, b); if (a === b) return; renum(x, b); renum(y, a); day = b; selIds.clear(); focusId = null; save(); done(`day ${a + 1}과 day ${b + 1} 일정을 서로 바꿨어요`); }
-function sortDay(d) { let last = ''; const l = dayItems(curTrip(), d).map((i, n) => ({ i, n, k: last = i.time || last })); renum(l.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : a.n - b.n).map(x => x.i), d); save(); done('시간순으로 정렬했어요'); }
-function shiftTime(l, min) { const f = (v, m) => { const x = v.split(':'), n = +x[0] * 60 + +x[1] + m; return n < 0 || n > 1439 ? null : `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; }, on = l.filter(i => i.time && i.cat !== 'flight'); if (!on.length) return toast('시각을 적은 일정이 없어요'); if (on.some(i => !f(i.time, min))) return toast('자정을 넘는 일정이 있어 옮기지 않았어요'); on.forEach(i => Object.assign(i, { time: f(i.time, min), u: tick(i) })); save(); done(`${on.length}개 일정을 ${Math.abs(min)}분 ${min > 0 ? '늦췄어요' : '당겼어요'}`); }
-function moreDay() { const t = curTrip(); if (t.days >= 60) return toast('60일까지 등록할 수 있어요'); Object.assign(t, { days: dayCount(t) + 1, u: tick(t) }); day = t.days - 1; save(); $('.board').scrollLeft = 1e6; toast(`day ${t.days}을 추가했어요`); }
+function swapDays(a, b) { if (lockStop()) return; const t = curTrip(), x = dayItems(t, a), y = dayItems(t, b); if (a === b) return; renum(x, b); renum(y, a); day = b; selIds.clear(); focusId = null; save(); done(`day ${a + 1}과 day ${b + 1} 일정을 서로 바꿨어요`); }
+function sortDay(d) { if (lockStop()) return; let last = ''; const l = dayItems(curTrip(), d).map((i, n) => ({ i, n, k: last = i.time || last })); renum(l.sort((a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : a.n - b.n).map(x => x.i), d); save(); done('시간순으로 정렬했어요'); }
+function shiftTime(l, min) { if (lockStop()) return; const f = (v, m) => { const x = v.split(':'), n = +x[0] * 60 + +x[1] + m; return n < 0 || n > 1439 ? null : `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; }, on = l.filter(i => i.time && i.cat !== 'flight'); if (!on.length) return toast('시각을 적은 일정이 없어요'); if (on.some(i => !f(i.time, min))) return toast('자정을 넘는 일정이 있어 옮기지 않았어요'); on.forEach(i => Object.assign(i, { time: f(i.time, min), u: tick(i) })); save(); done(`${on.length}개 일정을 ${Math.abs(min)}분 ${min > 0 ? '늦췄어요' : '당겼어요'}`); }
+function moreDay() { if (lockStop()) return; const t = curTrip(); if (t.days >= 60) return toast('60일까지 등록할 수 있어요'); Object.assign(t, { days: dayCount(t) + 1, u: tick(t) }); day = t.days - 1; save(); $('.board').scrollLeft = 1e6; toast(`day ${t.days}을 추가했어요`); }
 // 하루를 지우면 그 날 일정도 지우고 뒤 날짜를 당긴다. 첫날을 지울 때는 출발일을 하루 늦춰 나머지 날짜를 그대로 둔다.
 function dropDay(d) {
+  if (lockStop()) return;
   const t = curTrip(), n = dayCount(t); if (n < 2) return toast('하루만 남아서 지울 수 없어요');
   const was = spanOf(t), olds = new Map(t.items.map(i => [i.id, { ...i }]));
   for (const c of ex(t, 'cost')) if (!c.date && c.day >= 0) Object.assign(c, { date: costDate(t, c), u: tick(c) }); // 지출의 실제 날짜는 바뀌지 않는다
@@ -142,14 +146,14 @@ async function lookup(params, cat) {
 }
 function findNear(cat) { if (!map) return toast('지도를 불러온 뒤에 쓸 수 있어요'); findQ = ''; lookup({ cat, near: map.box() }, cat); }
 function openFind(cat) { pane = 'find'; sideDays(curTrip()); $('#findIn')?.focus(); if (cat) findNear(cat); }
-function addFound(r, d = day, to) { named(r, () => { const i = toItem(r); insert(d, [i], to); done(`'${i.name.slice(0, 20)}' day ${d + 1}에 넣었어요`); }); }
+function addFound(r, d = day, to) { if (lockStop()) return; named(r, () => { const i = toItem(r); insert(d, [i], to); done(`'${i.name.slice(0, 20)}' day ${d + 1}에 넣었어요`); }); }
 function findPane() {
   const go2 = () => { const q = findQ.trim(); if (!q) return; const c = parseCoords(q); if (c) { found = [{ name: c.name || '붙여넣은 위치', addr: '', cat: guess(c.name), lat: c.lat, lng: c.lng }]; findMsg = ''; sideDays(curTrip()); return drawPins(); } lookup({ q, ...(map ? { near: map.box() } : {}) }); };
   return h('section', { class: 'find2' }, h('div', { class: 'fbar' }, h('input', { id: 'findIn', type: 'search', placeholder: '장소 이름이나 구글 지도 주소', 'aria-label': '장소 찾기', value: findQ, oninput: e => findQ = e.target.value, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) go2(); } }), h('button', { class: 'btn main', onclick: go2 }, '찾기')),
     h('div', { class: 'fchips' }, h('span', {}, '지도 주변'), Object.keys(NEAR).map(k => h('button', { class: 'btn', onclick: () => findNear(k) }, CATS[k][0]))), h('p', { class: 'more' }, findMsg || (found.length ? `날짜 칸으로 끌어 놓거나 +를 누르면 day ${day + 1}에 들어가요.` : '찾은 장소를 날짜 칸으로 끌어 넣을 수 있어요.')),
     found.map(r => h('div', { class: 'fr', draggable: 'true', ...glow(r), ondragstart: e => { drag = { add: r }; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', r.name); }, ondragend: endDrag }, h('span', { class: 'no', style: catColor(r.cat) }, svg(CATS[r.cat][2])), h('span', { class: 'tx' }, h('b', {}, r.name), h('small', {}, r.addr || CATS[r.cat][0])), h('button', { class: 'plus', 'aria-label': `${r.name} day ${day + 1}에 추가`, onclick: () => addFound(r) }, '+'))));
 }
-function locPane(i) { // 위치 없이 적은 일정에 위치 붙이기
+function locPane(i) { if (curTrip()?.lock) return null; // 위치 없이 적은 일정에 위치 붙이기
   const set = p => { const x = curTrip().items.find(v => v.id === i.id); if (!x || x.del) return; delete x.pid; delete x.gt; Object.assign(x, geoOf(p), { u: tick(x) }); locFor = pinFor = null; fitKey = ''; save(); done('위치를 넣었어요'); };
   const look = async () => { locFor = i.id; locRes = null; sideDays(curTrip()); let r = []; try { r = await search({ q: i.name, ...(map ? { near: map.box() } : {}) }); } catch (e) { toast(findErr(e)); } if (locFor === i.id) { locRes = r.slice(0, 6); sideDays(curTrip()); } };
   pinSet = set;

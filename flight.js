@@ -28,6 +28,7 @@ async function findFlights(no, date) {
 }
 // 항공권과 숙소는 한 창에서 탭으로 나눈다. 탭을 오가도 쓰던 글은 그대로 남는다.
 function bookSheet(d, first = 'air') {
+  if (lockStop()) return;
   const forms = { air: flightForm(d), stay: stayForm(d) }, tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': '종류' }), box = h('div', { class: 'book' });
   for (const k in forms) { const l = forms[k].flat(Infinity).filter(Boolean); forms[k] = [h('div', { class: 'bf' }, l.slice(0, -1)), l.at(-1)]; } // 마지막은 저장 버튼
   const show = k => { tabs.replaceChildren(...[['air', '항공권'], ['stay', '숙소']].map(([v, n]) => h('button', { type: 'button', 'aria-pressed': String(v === k), onclick: () => show(v) }, n))); box.replaceChildren(...forms[k]); };
@@ -35,7 +36,7 @@ function bookSheet(d, first = 'air') {
   // 어느 탭을 눌러도 창 크기와 저장 버튼 자리가 같게, 더 긴 쪽 높이로 고정한다. 넘치는 내용은 안에서 스크롤한다.
   const tall = Math.max(...Object.keys(forms).map(k => { show(k); return box.offsetHeight; })); box.style.height = tall + 'px'; show(first);
 }
-function flightSheet(d, i) { i ? openSheet(h('h2', {}, '항공편 수정'), flightForm(d, i)) : bookSheet(d); }
+function flightSheet(d, i) { if (lockStop()) return; i ? openSheet(h('h2', {}, '항공편 수정'), flightForm(d, i)) : bookSheet(d); }
 const dayPick = (t, d) => h('select', {}, [...Array(dayCount(t)).keys()].map(k => { const x = dt(t.start, k); return h('option', { value: k, selected: k === d }, `day ${k + 1} · ${md(x)}/${wd(x)}`); }));
 function stayForm(d) {
   const t = curTrip(), name = h('input', { id: 'stayName', maxlength: 100, placeholder: '예: 솔라리아 호텔 교토', enterkeyhint: 'search' }), sel = dayPick(t, d), slot = timeSlot(''), memo = h('textarea', { rows: 2, maxlength: 1000, placeholder: '예약번호, 조식, 체크아웃 시간 등' }), msg = h('p', { class: 'err', role: 'status' }), list = h('div', {});
