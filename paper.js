@@ -38,6 +38,6 @@ function paperScreen(t) {
   return [[bar(`${ppFrom}/${t.id}`, h('span', { class: 't' }, h('b', {}, '저장할 모양'))), h('div', { class: 'scroll ppw' }, pages.map((u, k) => h('img', { src: u, alt: `${t.name} 일정 ${k + 1}쪽` })), h('p', {}, '메모, 예약번호, 가계부는 들어가지 않아요.')),
     h('div', { class: 'foot duo' }, h('button', { class: 'cta gray', onclick: () => paperSave(t, pages, false) }, '사진으로 저장'), h('button', { class: 'cta', onclick: () => paperSave(t, pages, true) }, 'PDF로 저장'))]];
 }
-let ppFrom = 'hub'; // 공유 창을 연 화면으로 돌아간다
+let ppFrom = 'trip'; // 공유 창을 연 화면으로 돌아간다
 // 공유 창의 맨 아래 줄들. 사진과 PDF 저장은 휴대폰에만 있다
-const copyOpts = () => h('div', {}, h('button', { class: 'opt', onclick: copySheet }, '지금 일정만 사본으로 보내기'), !wide.matches && h('button', { class: 'opt', onclick: () => { const t = curTrip(); ppFrom = ['trip', 'edit', 'map'].includes(route[0]) ? route[0] : 'hub'; sheet.close(); go('paper/' + t.id); } }, '일정을 PDF나 사진으로 저장'));
+const copyOpts = () => h('div', {}, h('button', { class: 'opt', onclick: copySheet }, '지금 일정만 사본으로 보내기'), !wide.matches && h('button', { class: 'opt', onclick: () => { const t = curTrip(); ppFrom = ['trip', 'edit', 'map'].includes(route[0]) ? route[0] : 'trip'; sheet.close(); go('paper/' + t.id); } }, '일정을 PDF나 사진으로 저장'));

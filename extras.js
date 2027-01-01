@@ -11,9 +11,9 @@ const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; 
 function putItem(t, i, v) { const x = i && t.items.find(y => y.id === i.id); if (x) { Object.assign(x, v, { u: tick(x) }); delete x.del; return x; } const n = { id: uid(), day: 0, order: 0, name: '', time: '', memo: '', ...v, u: Date.now() }; t.items.push(n); return n; }
 function dropItem(t, id) { const k = t.items.findIndex(x => x.id === id); if (k >= 0) t.items[k] = { id, del: 1, u: tick(t.items[k]) }; }
 function extraPills(t) {
-  const n = bookings(t).filter(hasBook).length;
+  const c = ex(t, 'check'), sum = total(t), n = bookings(t).filter(hasBook).length;
   return [h('button', { class: 'pill', onclick: () => bookSheet(day) }, '+ 항공권·숙소'),
-    h('button', { class: 'pill mob', onclick: () => go('book/' + t.id) }, '예약' + (n ? ' ' + n : ''))];
+    h('button', { class: 'pill mob', onclick: () => go('check/' + t.id) }, '체크리스트' + (c.length ? ` ${c.filter(i => i.done).length}/${c.length}` : '')), h('button', { class: 'pill mob', onclick: () => go('cost/' + t.id) }, '가계부' + (sum ? ' ' + won(sum) : '')), h('button', { class: 'pill mob', onclick: () => go('book/' + t.id) }, '예약' + (n ? ' ' + n : ''))];
 }
 /* 항공편 */
 /* 가계부 */
@@ -55,11 +55,11 @@ const EXTRA_SCREENS = {
     const input = h('input', { id: 'checkIn', maxlength: 100, placeholder: '준비물, 할 일 추가', 'aria-label': '체크리스트 항목', enterkeyhint: 'done' });
     const submit = () => { const v = input.value.trim(); if (v) { putChecks([v]); input.value = ''; } input.focus(); };
     input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) submit(); };
-    return [[bar(upTo(t), h('span', { class: 't' }, h('b', {}, '체크리스트'))), h('div', { class: 'scroll' }, h('section', { class: 'prep pcheck', 'aria-label': '체크리스트' },
+    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '체크리스트'))), h('div', { class: 'scroll' }, h('section', { class: 'prep pcheck', 'aria-label': '체크리스트' },
       wide.matches && h('div', { class: 'ph' }, h('h2', {}, '체크리스트')), h('div', { class: 'say' }, input, h('button', { class: 'cta', onclick: submit }, '추가')), checkLive(t)))]];
   },
   cost(t) {
-    return [[bar(upTo(t), h('span', { class: 't' }, h('b', {}, '가계부'))), h('div', { class: 'scroll' }, h('section', { class: 'prep', 'aria-label': '가계부' },
+    return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, '가계부'))), h('div', { class: 'scroll' }, h('section', { class: 'prep', 'aria-label': '가계부' },
       h('div', { class: 'ph' }, h('h2', {}, svg('M3 6h18v12H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9.500v5m12-5v5'), '지출내역'), h('button', { class: 'pill sm mob', onclick: calcSheet }, '환율 계산'), h('button', { class: 'pill sm blue', onclick: () => costSheet() }, '지출 추가')), costLive(t)))]];
   }
 };
@@ -123,5 +123,5 @@ function remoteRender(t) {
   if (!['home', 'been'].includes(route[0]) && route[1] !== t.id) return;
   if (busyEdit() || drag) { later = true; return; }
   if ($('#sheet').open) { later = true; if (EXTRA_SCREENS[route[0]]) swapLive(); return; }
-  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'edit', 'map', 'set', 'book', 'copy', 'hub', 'paper', 'home', 'been'].includes(route[0])) render(); else drawMap();
+  if (EXTRA_SCREENS[route[0]]) swapLive(); else if (['trip', 'edit', 'map', 'set', 'book', 'copy', 'paper', 'home', 'been'].includes(route[0])) render(); else drawMap();
 }
