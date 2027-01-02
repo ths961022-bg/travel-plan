@@ -54,7 +54,7 @@ function clean(t) {
       if (cat === 'cost') Object.assign(o, { amt: Math.max(0, num(i.amt)), cur: Object.hasOwn(CURS, i.cur) ? i.cur : 'KRW', rate: num(i.rate) > 0 ? i.rate : 1, type: Object.hasOwn(COST, i.type) ? i.type : 'etc', payer: id(i.payer), who: (Array.isArray(i.who) ? i.who : []).map(id).filter(Boolean).slice(0, 50), date: ymd(i.date), detail: str(i.detail, 100), done: !!i.done });
       if (/^[\w-]{10,300}$/.test(i.pid)) Object.assign(o, { pid: i.pid, gt: stamp(i.gt) }); // 구글 장소 번호와 좌표를 받은 때
       if (geo(i) && !(o.pid && Date.now() - o.gt > 30 * 864e5)) { o.lat = i.lat; o.lng = i.lng; }
-      if (!o.pid && /^(0|[\w-]{10,300})$/.test(i.gid) && /^-?[\d.]+,-?[\d.]+@3\w*$/.test(i.gl)) { o.gid = i.gid; o.gl = i.gl; } return o; // gid: 길찾기용 장소 번호('0'은 찾아봤지만 없음), gl: 그 번호를 찾은 자리. 끝의 @3은 찾는 방식의 판 번호라 방식을 바꾸면 올려서 옛 번호를 버리고, 그 뒤 글자는 이름 표시라 이름을 고치면 다시 찾는다 // 구글 좌표는 30일까지만 둔다
+      if (!o.pid && /^(0|[\w-]{10,300})$/.test(i.gid) && /^-?[\d.]+,-?[\d.]+@4\w*$/.test(i.gl)) { o.gid = i.gid; o.gl = i.gl; } return o; // gid: 길찾기용 장소 번호('0'은 찾아봤지만 없음), gl: 그 번호를 찾은 자리. 끝의 @4는 찾는 방식의 판 번호라 방식을 바꾸면 올려서 옛 번호를 버리고, 그 뒤 글자는 이름 표시라 이름을 고치면 다시 찾는다 // 구글 좌표는 30일까지만 둔다
     }) };
 }
 let state = { trips: [] };
@@ -89,7 +89,7 @@ function dist(a, b) {
 // 국내는 구글 길찾기가 제한적이라 카카오맵으로 연다.
 const inKorea = p => p.lat > 33 && p.lat < 38.7 && p.lng > 124.5 && (p.lng < 129.7 && !(p.lat < 34.8 && p.lng > 129.1) || p.lat > 37 && p.lng < 131.9);
 // 길찾기에 쓸 구글 장소 번호. 검색으로 넣은 곳은 pid, 그 밖의 곳은 findIds가 찾아 둔 gid를 쓴다. 자리를 옮긴 뒤의 옛 gid는 쓰지 않는다
-const nameMark = s => { let h = 5381; for (const c of String(s || '')) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(36); }, locKey = p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}@3${nameMark(p.name)}`, gidOf = p => /^[\w-]{10,300}$/.test(p.pid || '') ? p.pid : p.gid && p.gid !== '0' && p.gl === locKey(p) ? p.gid : '';
+const nameMark = s => { let h = 5381; for (const c of String(s || '')) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(36); }, locKey = p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}@4${nameMark(p.name)}`, gidOf = p => /^[\w-]{10,300}$/.test(p.pid || '') ? p.pid : p.gid && p.gid !== '0' && p.gl === locKey(p) ? p.gid : '';
 function routeUrl(a, b) {
   if (inKorea(b)) return `https://map.kakao.com/link/to/${encodeURIComponent(b.name.replace(/[,/]/g, ' '))},${b.lat},${b.lng}`;
   // 구글 장소 번호가 있으면 함께 보낸다. 좌표만 보내면 구글 지도가 장소 대신 이름 없는 핀으로 연다

@@ -77,7 +77,7 @@ function nameLike(a, b) { // 띄어쓰기와 표기 차이(도게쓰교·도게�
   return 1 - row[b.length] / Math.max(a.length, b.length) >= .6;
 }
 const MADEUP = new Set('아침 점심 저녁 식사 밥 브런치 간식 야식 카페 커피 술 숙소 호텔 체크인 체크아웃 휴식 자유시간 자유 일정 쇼핑 이동 산책 관광 구경 식당 맛집 먹기 시간 집 예시 장소'.split(' '));
-const plainName = s => { const w = String(s || '').replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter(Boolean); return !w.length || MADEUP.has(w.at(-1)) || w.every(x => MADEUP.has(x)); }; // '점심', '난바 숙소'처럼 지어 붙인 이름. 구글이 아무 가게나 골라 주므로 이름이 비슷할 때만 붙인다
+const plainName = s => { const w = String(s || '').replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter(Boolean); return !w.length || w.every(x => MADEUP.has(x)) || w.length <= 2 && /^(숙소|아침|점심|저녁|식사|체크인|체크아웃)$/.test(w.at(-1)); }; // '점심', '난바 숙소'처럼 지어 붙인 이름. 구글이 아무 가게나 골라 주므로 이름이 비슷할 때만 붙인다. '○○ 호텔', '○○ 식당'은 실제 이름이라 여기 넣지 않는다(사용자 숙소가 안 묶였다, 2027-01-03)
 let gidBusy = false;
 async function findIds(t) {
   const need = i => !i.del && isPlace(i) && hasLoc(i) && !i.pid && i.gl !== locKey(i) && !inKorea(i) && i.name && i.name !== '이름 없음';
