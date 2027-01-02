@@ -67,7 +67,7 @@ const findErr = e => /RESOURCE_EXHAUSTED|quota|OVER_QUERY|429/i.test(e?.message 
 
 /* 길찾기용 장소 번호: 구글 검색으로 넣지 않은 장소(파일로 받았거나 예전에 넣은 곳)는 좌표만 있어 길찾기가 이름 없는 핀으로 열린다.
    여행을 열 때 이름으로 그 자리 가까이를 검색해, 이름이 비슷하고 1km 안에 있는 곳을 gid에 적어 둔다. 이름과 좌표는 바꾸지 않는다.
-   구글 이름과 다르게 적은 실제 장소(아라시야마 대나무숲)는 구글이 고른 300m 안의 곳을 붙인다(사용자 요청, 2027-01-03).
+   구글 이름과 다르게 적은 실제 장소(아라시야마 대나무숲)는 구글이 고른 1km 안의 곳을 붙인다(사용자 요청, 2027-01-03).
    '숙소', '점심'처럼 지어 붙인 이름(plainName)은 이름이 비슷할 때만 붙이고, 아니면 '0'을 적어 이름이나 자리를 고칠 때까지 다시 찾지 않는다.
    구글이 준 이름과 위치는 견주어 보기만 하고 저장하지 않는다. 장소 검색 사용량(Text Search Pro)을 장소마다 한 번 쓴다. 한 번에 30곳까지만 찾는다. */
 function nameLike(a, b) { // 띄어쓰기와 표기 차이(도게쓰교·도게츠교)는 넘어가고, 다른 이름은 거른다
@@ -76,8 +76,9 @@ function nameLike(a, b) { // 띄어쓰기와 표기 차이(도게쓰교·도게�
   let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1])); row = next; }
   return 1 - row[b.length] / Math.max(a.length, b.length) >= .6;
 }
-const MADEUP = new Set('아침 점심 저녁 식사 밥 브런치 간식 야식 카페 커피 술 숙소 호텔 체크인 체크아웃 휴식 자유시간 자유 일정 쇼핑 이동 산책 관광 구경 식당 맛집 먹기 시간 집 예시 장소'.split(' '));
-const plainName = s => { const w = String(s || '').replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter(Boolean); return !w.length || w.every(x => MADEUP.has(x)) || w.length <= 2 && /^(숙소|아침|점심|저녁|식사|체크인|체크아웃)$/.test(w.at(-1)); }; // '점심', '난바 숙소'처럼 지어 붙인 이름. 구글이 아무 가게나 골라 주므로 이름이 비슷할 때만 붙인다. '○○ 호텔', '○○ 식당'은 실제 이름이라 여기 넣지 않는다(사용자 숙소가 안 묶였다, 2027-01-03)
+const SKIPW = new Set('체크인 체크아웃 숙소 아침 점심 저녁 식사 이동 휴식 산책 구경 쇼핑 예시 자유시간 자유 일정'.split(' ')), MADEUP = new Set('밥 브런치 간식 야식 카페 커피 술 호텔 관광 식당 맛집 먹기 시간 집 장소 우리'.split(' '));
+const nameWords = s => String(s || '').replace(/[()\[\]:·,\-]/g, ' ').trim().split(/\s+/).filter(Boolean), coreName = s => nameWords(s).filter(x => !SKIPW.has(x)).join(' '); // 구글에 물을 이름: '칸데오호텔 체크인' → '칸데오호텔'
+const plainName = s => { const w = nameWords(s), c = w.filter(x => !SKIPW.has(x)); return c.every(x => MADEUP.has(x)) || c.length === 1 && w.some(x => /^(숙소|아침|점심|저녁|식사)$/.test(x)); }; // '점심', '난바 숙소', '우리 숙소'처럼 지어 붙인 이름. 구글이 아무 가게나 골라 주므로 이름이 비슷할 때만 붙인다. '○○ 호텔', '○○ 식당', '○○호텔 체크인'은 실제 이름이다
 let gidBusy = false;
 async function findIds(t) {
   const need = i => !i.del && isPlace(i) && hasLoc(i) && !i.pid && i.gl !== locKey(i) && !inKorea(i) && i.name && i.name !== '이름 없음';
@@ -85,10 +86,10 @@ async function findIds(t) {
   try {
     for (const [id, name] of l) {
       const a = t.items.find(i => i.id === id); if (!a || !need(a)) continue; const at = locKey(a), dy = .01, dx = dy / Math.cos(a.lat * Math.PI / 180); let g = '0';
-      try {
-        const r = await google.maps.places.Place.searchByText({ textQuery: name, fields: ['id', 'displayName', 'location'], maxResultCount: 5, language: 'ko', locationBias: { north: a.lat + dy, south: a.lat - dy, east: a.lng + dx, west: a.lng - dx } });
+      if (!plainName(name)) try { // 지어 붙인 이름은 찾지 않는다(사용량도 쓰지 않는다)
+        const r = await google.maps.places.Place.searchByText({ textQuery: coreName(name) || name, fields: ['id', 'displayName', 'location'], maxResultCount: 5, language: 'ko', locationBias: { north: a.lat + dy, south: a.lat - dy, east: a.lng + dx, west: a.lng - dx } });
         const far = p => p.location ? airKm(a, { lat: p.location.lat(), lng: p.location.lng() }) : 99, l = r.places || [];
-        const p = l.find(p => nameLike(name, p.displayName) && far(p) <= 1) || !plainName(name) && l.find(p => far(p) <= .3); if (p) g = p.id; // 이름이 비슷하면 1km, 이름이 달라도 실제 이름이면 구글이 고른 300m 안의 곳
+        const p = l.find(p => nameLike(coreName(name) || name, p.displayName) && far(p) <= 2) || l.find(p => far(p) <= 1); if (p) g = p.id; // 이름이 비슷하면 2km, 이름이 달라도 실제 이름이면 구글이 고른 1km 안의 곳. 호텔은 구글 이름이 영어·일본어식이라 이름이 안 맞고, 옮겨 온 일정은 자리가 수백 m 어긋나 있어 300m로는 안 묶였다(2027-01-03)
       } catch { break; } // 한도나 연결 문제면 다음에 열 때 다시 찾는다
       const x = t.items.find(i => i.id === id); if (!x || x.del || x.pid || locKey(x) !== at || x.name !== name) continue;
       Object.assign(x, { gid: g, gl: at, u: x.u + 1 }); n++; if (g !== '0') hit++; // u는 1만 올려 그사이 고친 내용을 덮지 않게 한다
