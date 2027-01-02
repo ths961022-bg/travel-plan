@@ -205,7 +205,7 @@ async function joinTeam(s) {
 
 /* ---------- 일정만 보기 ---------- */
 const VIEW_KEYS = ['id', 'cat', 'day', 'order', 'name', 'time', 'from', 'to', 'end', 'fa', 'ta', 'lat', 'lng'];
-const viewOf = t => ({ name: t.name, start: t.start, days: t.days, cities: t.cities, items: live(t).filter(i => isPlace(i) || i.cat === 'flight').sort((a, b) => a.day - b.day || a.order - b.order || (a.id < b.id ? -1 : 1)).map(i => Object.fromEntries(VIEW_KEYS.filter(k => i[k] != null && i[k] !== '').map(k => [k, i[k]]))) });
+const viewOf = t => ({ name: t.name, start: t.start, days: t.days, cities: t.cities, items: live(t).filter(i => isPlace(i) || i.cat === 'flight').sort((a, b) => a.day - b.day || a.order - b.order || (a.id < b.id ? -1 : 1)).map(i => ({ ...Object.fromEntries(VIEW_KEYS.filter(k => i[k] != null && i[k] !== '').map(k => [k, i[k]])), ...(hasLoc(i) && gidOf(i) ? { gid: gidOf(i), gl: locKey(i) } : {}) })) }); // 길찾기가 장소로 열리게 장소 번호만 함께 넣는다
 const viewBody = async (t, secret, p, u = 0) => ({ r: p.slice(6), u: Math.max(Date.now(), u + 1), d: await seal(await viewKey(secret), 'view', viewOf(t)) });
 // 고치거나 받은 내용이 있으면 잠시 뒤 사본을 맞춘다. 이미 같으면 쓰지 않는다.
 const viewT = new Map();

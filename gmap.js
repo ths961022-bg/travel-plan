@@ -65,6 +65,24 @@ async function search({ q, cat, near }) {
 }
 const findErr = e => /RESOURCE_EXHAUSTED|quota|OVER_QUERY|429/i.test(e?.message || '') ? '오늘 장소 검색 한도를 다 썼어요. 내일 다시 되고, 그동안은 이름만 적거나 지도에서 직접 찍을 수 있어요.' : '검색하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.';
 
+/* 길찾기용 장소 번호: 구글 검색으로 넣지 않은 장소(파일로 받았거나 예전에 넣은 곳)는 좌표만 있어 길찾기가 이름 없는 핀으로 열린다.
+   여행을 열 때 이름으로 그 자리 둘레 약 150m 안에서만 찾아 gid에 적어 둔다. 이름과 좌표는 바꾸지 않는다. 못 찾으면 '0'을 적어 다시 찾지 않는다.
+   번호만 받는 검색이라 구글 요금표에서 무료다. 한 번에 30곳까지만 찾는다. */
+let gidBusy = false;
+async function findIds(t) {
+  const need = i => !i.del && isPlace(i) && hasLoc(i) && !i.pid && i.gl !== locKey(i) && !inKorea(i) && i.name && i.name !== '이름 없음';
+  if (gidBusy || !map) return; const l = t.items.filter(need).slice(0, 30).map(i => [i.id, i.name]); if (!l.length) return; gidBusy = true; let n = 0, hit = 0;
+  try {
+    for (const [id, name] of l) {
+      const a = t.items.find(i => i.id === id); if (!a || !need(a)) continue; const at = locKey(a), dy = .0015, dx = dy / Math.cos(a.lat * Math.PI / 180); let g;
+      try { g = (await google.maps.places.Place.searchByText({ textQuery: name, fields: ['id'], maxResultCount: 1, language: 'ko', locationRestriction: { north: a.lat + dy, south: a.lat - dy, east: a.lng + dx, west: a.lng - dx } })).places?.[0]?.id || '0'; } catch { break; } // 한도나 연결 문제면 다음에 열 때 다시 찾는다
+      const x = t.items.find(i => i.id === id); if (!x || x.del || x.pid || locKey(x) !== at || x.name !== name) continue;
+      Object.assign(x, { gid: g, gl: at, u: x.u + 1 }); n++; if (g !== '0') hit++; // u는 1만 올려 그사이 고친 내용을 덮지 않게 한다
+    }
+  } finally { gidBusy = false; }
+  if (!n) return; persist(); if (hit && curTrip() === t) { if (sheet.open || busyEdit()) later = true; else render(); }
+}
+
 /* 장소 정보: 별점, 영업시간, 사진을 그때그때 받아 보여 주기만 한다. 약관에 따라 저장하지 않고, 앱을 열어 둔 동안만 기억해 같은 곳을 다시 받지 않는다.
    사용량: 창을 한 번 열 때 Place Details Enterprise 1번과 첫 사진의 Place Details Photos 1번, [사진 더 보기]를 누르면 사진 2번 더(각각 매달 1,000번까지 무료). */
 const moreSeen = new Map();

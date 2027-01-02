@@ -53,7 +53,8 @@ function clean(t) {
       if (cat === 'talk') Object.assign(o, { by: id(i.by), at: stamp(i.at) });
       if (cat === 'cost') Object.assign(o, { amt: Math.max(0, num(i.amt)), cur: Object.hasOwn(CURS, i.cur) ? i.cur : 'KRW', rate: num(i.rate) > 0 ? i.rate : 1, type: Object.hasOwn(COST, i.type) ? i.type : 'etc', payer: id(i.payer), who: (Array.isArray(i.who) ? i.who : []).map(id).filter(Boolean).slice(0, 50), date: ymd(i.date), detail: str(i.detail, 100), done: !!i.done });
       if (/^[\w-]{10,300}$/.test(i.pid)) Object.assign(o, { pid: i.pid, gt: stamp(i.gt) }); // 구글 장소 번호와 좌표를 받은 때
-      if (geo(i) && !(o.pid && Date.now() - o.gt > 30 * 864e5)) { o.lat = i.lat; o.lng = i.lng; } return o; // 구글 좌표는 30일까지만 둔다
+      if (geo(i) && !(o.pid && Date.now() - o.gt > 30 * 864e5)) { o.lat = i.lat; o.lng = i.lng; }
+      if (!o.pid && /^(0|[\w-]{10,300})$/.test(i.gid) && /^-?[\d.]+,-?[\d.]+$/.test(i.gl)) { o.gid = i.gid; o.gl = i.gl; } return o; // gid: 길찾기용 장소 번호('0'은 찾아봤지만 없음), gl: 그 번호를 찾은 자리 // 구글 좌표는 30일까지만 둔다
     }) };
 }
 let state = { trips: [] };
@@ -87,10 +88,12 @@ function dist(a, b) {
 }
 // 국내는 구글 길찾기가 제한적이라 카카오맵으로 연다.
 const inKorea = p => p.lat > 33 && p.lat < 38.7 && p.lng > 124.5 && (p.lng < 129.7 && !(p.lat < 34.8 && p.lng > 129.1) || p.lat > 37 && p.lng < 131.9);
+// 길찾기에 쓸 구글 장소 번호. 검색으로 넣은 곳은 pid, 그 밖의 곳은 findIds가 찾아 둔 gid를 쓴다. 자리를 옮긴 뒤의 옛 gid는 쓰지 않는다
+const locKey = p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}`, gidOf = p => /^[\w-]{10,300}$/.test(p.pid || '') ? p.pid : p.gid && p.gid !== '0' && p.gl === locKey(p) ? p.gid : '';
 function routeUrl(a, b) {
   if (inKorea(b)) return `https://map.kakao.com/link/to/${encodeURIComponent(b.name.replace(/[,/]/g, ' '))},${b.lat},${b.lng}`;
   // 구글 장소 번호가 있으면 함께 보낸다. 좌표만 보내면 구글 지도가 장소 대신 이름 없는 핀으로 연다
-  const at = (k, p) => `&${k}=${p.lat},${p.lng}` + (/^[\w-]{10,300}$/.test(p.pid || '') ? `&${k}_place_id=${p.pid}` : '');
+  const at = (k, p) => `&${k}=${p.lat},${p.lng}` + (gidOf(p) ? `&${k}_place_id=${gidOf(p)}` : '');
   return 'https://www.google.com/maps/dir/?api=1' + (a ? at('origin', a) : '') + at('destination', b);
 }
 function prevOf(t, i) { const p = stops(t, i.day).filter(x => hasLoc(x.i)), q = p[p.findIndex(x => x.i.id === i.id) - 1]; return q?.air === 'dep' ? undefined : q?.i; }
@@ -106,7 +109,7 @@ async function startMap() { // 지도를 여는 횟수가 사용량이 되므로
   try {
     await loadGoogle(); mapEl.replaceChildren(); map = new TripMap(mapEl); mapReady = true; map.on('zoom_changed', drawPins);
     map.on('click', e => { const p = { lat: +e.latLng.lat().toFixed(6), lng: +e.latLng.lng().toFixed(6) }; mapPick(p); if (add?.mode === 'mine') { add.pt = p; drawMap(); mineState(); } });
-    drawMap(); const t = curTrip(); if (t && route[0] !== 'view') freshen(t); if (route[0] === 'add' && route[3] && !add.mode) nearby(route[3], true);
+    drawMap(); const t = curTrip(); if (t && route[0] !== 'view') { freshen(t); findIds(t); } if (route[0] === 'add' && route[3] && !add.mode) nearby(route[3], true);
   } catch { mapDown('지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요. 일정은 그대로 볼 수 있어요.'); }
   mapBusy = false;
 }
@@ -230,7 +233,7 @@ function render() {
   hostMap(host); if (t && wide.matches) afterBoard(t); sideDays(t);
   const n = $('.scroll'); if (n) { const to = scrolls[route.join('/')], days = r === 'trip' || r === 'view' || r === 'edit'; if (to == null && days && t && day) { hold = Date.now() + 700; n.scrollTop = document.querySelector(`[data-day="${day}"]`).offsetTop - ($('.strip')?.offsetHeight || 0); } else n.scrollTop = to || 0; if (days) n.onscroll = spy; }
   if ($('.cards')) cardSpy(); if (r === 'trip' || r === 'view' || r === 'edit') markDay();
-  if (t && !EXTRA_SCREENS[r] && !PLAIN.has(r) && !noMap()) startMap(); drawMap(); rebase(); if (t && r !== 'view') freshen(t);
+  if (t && !EXTRA_SCREENS[r] && !PLAIN.has(r) && !noMap()) startMap(); drawMap(); rebase(); if (t && r !== 'view') { freshen(t); findIds(t); }
 }
 wide.onchange = render;
 const bar = (parent, ...rest) => h('div', { class: 'bar' }, parent != null && icon('back', '뒤로', () => back(parent)), ...rest);
