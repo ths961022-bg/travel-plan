@@ -1,9 +1,8 @@
 'use strict';
-/* 휴대폰 일정: 숙소에서 거리, 숙소로 돌아가기, 가까운 순서로 정리. 거리는 직선거리로 셈해 구글 사용량이 들지 않는다. */
+/* 휴대폰 일정: 숙소로 돌아가기, 가까운 순서로 정리. 거리는 직선거리로 셈해 구글 사용량이 들지 않는다. */
 const kmText = k => k < 1 ? Math.round(k * 1000) + 'm' : k.toFixed(1) + 'km';
 // 그 날 밤에 돌아갈 숙소: 그 날까지 넣은 숙소 가운데 마지막 것
 const stayOf = (t, d) => live(t).filter(i => i.cat === 'stay' && hasLoc(i) && i.day <= d).sort((a, b) => a.day - b.day || a.order - b.order).pop();
-function stayGap(t, i) { const s = i.cat !== 'stay' && hasLoc(i) && stayOf(t, i.day); return s ? h('span', { class: 'mk' }, ` · 숙소에서 ${dist(s, i)}`) : null; }
 // 여행 중이면 오늘 숙소로, 아니면 보고 있는 날의 숙소로 길찾기를 연다
 const stayBack = t => stayOf(t, todayIdx(t) >= 0 ? todayIdx(t) : day) || live(t).filter(i => i.cat === 'stay' && hasLoc(i)).sort((a, b) => a.day - b.day)[0];
 function stayBtn(t) {
