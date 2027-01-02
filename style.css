@@ -116,7 +116,7 @@ body[data-screen=edit] .dayh .d{min-height:32px}
 .thumb{display:grid;place-items:center;flex:none;width:56px;height:56px;border-radius:6px;background:#f6f6f6;color:var(--c)}
 .round{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);color:var(--blue)}
 .addmap{flex:none;height:34dvh;position:relative}
-.pin{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;font:700 13px/1 sans-serif;box-shadow:0 1px 4px #0005;cursor:pointer}
+.pin{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;font:700 13px/1 sans-serif;box-shadow:0 0 0 1.5px #fff,0 1px 4px #0005;cursor:pointer}
 .pin svg{width:15px;height:15px}
 .pin.big{width:38px;height:38px;border:3px solid #fff;font-size:16px;z-index:2}
 .me{width:16px;height:16px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 6px #368fff40}
@@ -327,3 +327,6 @@ a.cta{display:grid;place-items:center}.now .cta{margin-top:14px}
 .bkup{margin-top:28px;padding:16px;border-radius:12px;background:#f5f9ff}.bkup b,.bkup small{display:block}.bkup b{color:var(--dark)}.bkup small{margin:2px 0 12px;color:#555;font-size:13px}.bkup div{display:flex;gap:8px}.bkup button{flex:1;min-height:44px;border:1px solid #ccd9ea;border-radius:8px;background:#fff;color:#1f6fd6;font-size:14px;font-weight:600;text-align:center}.bkup button:disabled{opacity:.5}.bulist{max-height:36dvh;margin-bottom:14px;overflow-y:auto}.bulist div{padding:10px 0;border-top:1px solid var(--line)}.bulist b,.bulist small{display:block}.bulist b{color:var(--dark)}.bulist small{color:var(--sub);font-size:13px}
 /* 자물쇠까지 들어가는 좁은 위쪽 줄 */
 @media(max-width:380px){.bar:has(.lockb) .ico{width:40px}.bar:has(.lockb) .brand{padding-right:0}}@media(max-width:350px){.bar:has(.lockb) .brand svg:first-child{display:none}}
+.rinfo{flex:1;min-width:0;display:flex;align-items:center;gap:12px}.rinfo .t{flex:1;min-width:0}.heart{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#b5b9c0}.heart svg{width:26px;height:26px}.heart.on{color:#e0455a}.heart.on svg{fill:#e0455a}.wcard button.t{align-self:stretch}
+.pmore{min-height:44px;margin:0 0 16px}.pph{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px;scrollbar-width:none}.pph figure{flex:none;margin:0}.pph img{display:block;height:130px;min-width:120px;max-width:230px;border-radius:8px;object-fit:cover;background:#f1f2f4}.pph figcaption{max-width:200px;margin-top:2px;color:var(--sub);font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#sheet .pstar{margin:0 0 4px;color:var(--dark);font-weight:700}.pstar i{color:#f5a623;font-style:normal}.pstar small{color:var(--sub);font-weight:400;font-size:13px}.pmore details{font-size:14px;color:#555}.pmore summary{min-height:32px;padding-top:5px;color:var(--dark);cursor:pointer}.pmore details div{padding:2px 0 2px 16px}#sheet .gby{margin:8px 0 0;color:var(--sub);font-size:11px}
+.pmorebtn{flex:none;align-self:flex-start;width:96px;height:130px;border-radius:8px;background:var(--soft);color:#555;font-size:13px;font-weight:600}

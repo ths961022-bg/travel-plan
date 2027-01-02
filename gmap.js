@@ -65,6 +65,17 @@ async function search({ q, cat, near }) {
 }
 const findErr = e => /RESOURCE_EXHAUSTED|quota|OVER_QUERY|429/i.test(e?.message || '') ? '오늘 장소 검색 한도를 다 썼어요. 내일 다시 되고, 그동안은 이름만 적거나 지도에서 직접 찍을 수 있어요.' : '검색하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.';
 
+/* 장소 정보: 별점, 영업시간, 사진을 그때그때 받아 보여 주기만 한다. 약관에 따라 저장하지 않고, 앱을 열어 둔 동안만 기억해 같은 곳을 다시 받지 않는다.
+   사용량: 창을 한 번 열 때 Place Details Enterprise 1번과 첫 사진의 Place Details Photos 1번, [사진 더 보기]를 누르면 사진 2번 더(각각 매달 1,000번까지 무료). */
+const moreSeen = new Map();
+function placeMore(pid) {
+  if (!moreSeen.has(pid)) moreSeen.set(pid, (async () => {
+    await loadGoogle(); const p = new google.maps.places.Place({ id: pid, requestedLanguage: 'ko' }); await p.fetchFields({ fields: ['rating', 'userRatingCount', 'regularOpeningHours', 'photos'] });
+    return { rating: p.rating, count: p.userRatingCount, hours: p.regularOpeningHours?.weekdayDescriptions || [], photos: (p.photos || []).slice(0, 3).map(x => ({ src: x.getURI({ maxHeight: 360 }), by: (x.authorAttributions || []).map(a => a.displayName).filter(Boolean).join(', ') })) };
+  })().catch(e => { moreSeen.delete(pid); throw e; }));
+  return moreSeen.get(pid);
+}
+
 /* 저장할 이름 정하기: 직접 검색한 이름이 맞으면 그대로 쓰고, 아니면 한 번 적게 한다. */
 function named(r, ok) {
   if (!r.pid || r.label) return ok(r);

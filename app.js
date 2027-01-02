@@ -89,7 +89,9 @@ function dist(a, b) {
 const inKorea = p => p.lat > 33 && p.lat < 38.7 && p.lng > 124.5 && (p.lng < 129.7 && !(p.lat < 34.8 && p.lng > 129.1) || p.lat > 37 && p.lng < 131.9);
 function routeUrl(a, b) {
   if (inKorea(b)) return `https://map.kakao.com/link/to/${encodeURIComponent(b.name.replace(/[,/]/g, ' '))},${b.lat},${b.lng}`;
-  return 'https://www.google.com/maps/dir/?api=1' + (a ? `&origin=${a.lat},${a.lng}` : '') + `&destination=${b.lat},${b.lng}`;
+  // 구글 장소 번호가 있으면 함께 보낸다. 좌표만 보내면 구글 지도가 장소 대신 이름 없는 핀으로 연다
+  const at = (k, p) => `&${k}=${p.lat},${p.lng}` + (/^[\w-]{10,300}$/.test(p.pid || '') ? `&${k}_place_id=${p.pid}` : '');
+  return 'https://www.google.com/maps/dir/?api=1' + (a ? at('origin', a) : '') + at('destination', b);
 }
 function prevOf(t, i) { const p = stops(t, i.day).filter(x => hasLoc(x.i)), q = p[p.findIndex(x => x.i.id === i.id) - 1]; return q?.air === 'dep' ? undefined : q?.i; }
 
@@ -132,10 +134,11 @@ function drawPins() {
   for (const { i, air } of stops(t, day)) if (air) mark(i, svg(ICON.plane), 'air', i.id === focusId, add ? null : () => focusPlace(i), i.name, 'air', [i.id]);
   if (!add && wide.matches && pane === 'find' && route[0] === 'trip') for (const r of found) mark(r, svg(CATS[r.cat][2]), r.cat, false, () => addFound(r), `${r.name} · 누르면 추가`, 'cand2', [r]);
   if (!add) return;
-  for (const r of add.results) mark(r, svg(CATS[r.cat][2]), r.cat, add.sel.includes(r), () => toggle(r), r.name, '', [r]);
+  for (const r of add.results) mark(r, svg(CATS[r.cat][2]), r.cat, add.wish ? !!wishOf(t, r) : add.sel.includes(r), () => add.wish ? wishInfo(r) : toggle(r), r.name, '', [r]); // 찜할 곳을 찾을 때는 핀을 누르면 정보가 나온다
   for (const r of add.sel) if (!add.results.includes(r)) mark(r, svg(CATS[r.cat][2]), r.cat, true, null, r.name);
   if (add.mode === 'mine' && add.pt) mark(add.pt, '', add.cat, true);
 }
+let lookAt = null, wholeDay = true; // lookAt: 지도에서 보기로 고른 장소. wholeDay: 지금 하루 전체를 보여 주는 중
 function fitMap() {
   const t = curTrip(); if (!t) return;
   const ps = stops(t, day).filter(x => hasLoc(x.i));
@@ -152,7 +155,9 @@ function fitMap() {
     if (c) map.jump(c, 12);
     return;
   }
-  map.fit(pts, wide.matches ? Math.min(70, mapEl.offsetHeight / 5) : Math.min(60, mapEl.offsetHeight / 5), 15);
+  map.fit(pts, wide.matches ? Math.min(70, mapEl.offsetHeight / 5) : Math.min(60, mapEl.offsetHeight / 5), 15); wholeDay = true;
+  // 장소를 눌러 지도를 열면 그 장소를 가까이 보여 준다. 먼 곳이 섞인 날은 하루 전체로 맞추면 너무 넓다
+  const one = lookAt && route[0] === 'map' && places(t, day).find(x => x.i.id === lookAt && hasLoc(x.i)); lookAt = null; if (one) { map.jump(one.i, Math.max(15, map.getZoom())); wholeDay = false; }
 }
 function focusPlace(i) {
   hold = Date.now() + 900; // 핀을 눌러 목록이 움직이는 동안은 지도가 따라가지 않는다
@@ -385,7 +390,7 @@ const SCREENS = {
     const host = h('div', { class: 'host' }), ps = places(t, day);
     if (!ps.some(x => x.i.id === focusId)) focusId = ps.find(x => hasLoc(x.i))?.i.id || null;
     return [[bar('trip/' + t.id, h('span', { class: 't' }, h('b', {}, t.name), h('small', {}, period(t.start, t.days))), icon('share', '공유', shareSheet), icon('menu', '메뉴', () => go('set/' + t.id))),
-      h('div', { class: 'full' }, host, locBtn()), h('div', { class: 'chips' }, dayChips(t, d => { day = d; focusId = null; render(); })),
+      h('div', { class: 'full' }, host, locBtn()), h('div', { class: 'chips' }, dayChips(t, d => { day = d; focusId = null; fitKey = ''; render(); })),
       h('div', { class: 'cards' }, ps.length ? ps.map(({ i, no }) => h('div', { class: 'pc', 'data-pc': i.id }, h('span', { class: 'thumb', style: catColor(i.cat) }, svg(CATS[i.cat][2])),
         h('button', { class: 't', onclick: () => placeSheet(i) }, h('b', {}, `${no}. ${i.name}`), h('small', {}, [i.time, CATS[i.cat][0], !hasLoc(i) && '위치 없음'].filter(Boolean).join(' · '))),
         hasLoc(i) && wayBtn(t, i, 'round', svg(ICON.route)))) : h('button', { class: 'cta gray', onclick: () => go(`add/${t.id}/${day}`) }, `day ${day + 1} 장소 추가`))], host];
@@ -417,12 +422,12 @@ const SCREENS = {
       h('div', { class: 'chips' }, chip('eat', '맛집'), chip('see', '관광'), chip('stay', '숙소'), chip('shop', '쇼핑'), chip('mine', '나만의 장소')),
       h('div', { class: 'scroll' }, h('div', { class: 'list' }, add.mode === 'mine' ? mineForm() : [add.msg && h('div', { class: 'none' }, add.msg),
         !add.msg && !add.results.length && h('div', { class: 'none' }, '이름으로 검색하거나, 위 버튼으로 지도에 보이는 곳 주변을 찾아보세요. 구글 지도의 긴 주소를 붙여넣어도 됩니다.'),
-        add.results.map(r => h('div', { class: 'row', ...glow(r) }, h('span', { class: 'thumb', style: catColor(r.cat) }, svg(CATS[r.cat][2])), h('span', { class: 't' }, h('b', {}, r.name), h('small', {}, `${CATS[r.cat][0]}${r.addr ? ' · ' + r.addr : ''}`)),
+        add.results.map(r => add.wish ? wishRow(r) : h('div', { class: 'row', ...glow(r) }, h('span', { class: 'thumb', style: catColor(r.cat) }, svg(CATS[r.cat][2])), h('span', { class: 't' }, h('b', {}, r.name), h('small', {}, `${CATS[r.cat][0]}${r.addr ? ' · ' + r.addr : ''}`)),
           h('button', { class: 'pill sm' + (add.sel.includes(r) ? ' on' : ''), 'aria-label': `${r.name} ${add.sel.includes(r) ? '선택 취소' : '선택'}`, onclick: () => toggle(r) }, add.sel.includes(r) ? '취소' : '선택')))])),
       add.sel.length > 0 && h('div', { class: 'picked' }, add.sel.map(r => h('button', { 'aria-label': `${r.label || r.name} 빼기`, onclick: () => toggle(r) }, (r.label || r.name) + ' ×'))),
-      h('div', { class: 'foot' }, h('button', { class: 'cta', disabled: !add.sel.length, onclick: () => {
-        t = curTrip(); if (add.wish) return wishAdd(t, add.sel); if (lockStop()) return; for (const r of add.sel) t.items.push({ id: uid(), day, order: nextOrder(t, day), time: '', memo: '', u: Date.now(), ...toItem(r) });
-        persist(); back('trip/' + t.id); } }, add.wish ? `${add.sel.length ? add.sel.length + '곳 ' : ''}찜하기` : `day ${day + 1} (${md(x)}/${wd(x)})에 ${add.sel.length ? add.sel.length + '곳 ' : ''}추가`))], host];
+      h('div', { class: 'foot' }, add.wish ? h('button', { class: 'cta', onclick: () => back('wish/' + t.id) }, `찜한 곳 ${wishes(t).length ? wishes(t).length + '곳 ' : ''}보기`) : h('button', { class: 'cta', disabled: !add.sel.length, onclick: () => {
+        t = curTrip(); if (lockStop()) return; for (const r of add.sel) t.items.push({ id: uid(), day, order: nextOrder(t, day), time: '', memo: '', u: Date.now(), ...toItem(r) });
+        persist(); back('trip/' + t.id); } }, `day ${day + 1} (${md(x)}/${wd(x)})에 ${add.sel.length ? add.sel.length + '곳 ' : ''}추가`))], host];
   }
 };
 /* 순서 끌기: 날짜 머리글을 넘으면 그 날로 옮겨진다. */
@@ -491,7 +496,8 @@ function cardSpy() {
   c.onscroll = () => { clearTimeout(tm); tm = setTimeout(() => {
     const mid = c.getBoundingClientRect().left + c.clientWidth / 2, e = [...c.querySelectorAll('[data-pc]')].find(x => { const r = x.getBoundingClientRect(); return r.left <= mid && r.right >= mid; });
     if (!e || e.dataset.pc === focusId) return; focusId = e.dataset.pc; drawMap();
-    const i = curTrip()?.items.find(x => x.id === focusId); if (i && hasLoc(i)) map?.ease(i);
+    const i = curTrip()?.items.find(x => x.id === focusId); if (!map || !i || !hasLoc(i)) return;
+    if (wholeDay && map.getZoom() < 14) map.jump(i, 14); else map.glide(i); wholeDay = false; drawPins(); // 처음 넘길 때만 확대하고, 그 뒤에는 손으로 맞춘 배율을 지킨다
   }, 120); };
 }
 

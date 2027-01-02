@@ -7,8 +7,8 @@ function nextOf(t) {
   const list = dayItems(t, todayIdx(t)).filter(i => i.cat !== 'memo'), k = list.findLastIndex(i => i.time && i.time < hmNow(30));
   return { list, next: list[k + 1], timed: list.some(i => i.time) };
 }
-// 여행 중이면 지금 있는 곳에서, 아니면 앞 장소에서 출발하는 길을 연다.
-const wayTo = (t, i) => routeUrl(i.day === todayIdx(t) ? null : prevOf(t, i), i);
+// 길찾기는 언제나 지금 있는 곳에서 출발한다(사용자 요청). 장소 사이 거리 표시만 앞 장소에서 출발한다.
+const wayTo = (t, i) => routeUrl(null, i);
 const wayBtn = (t, i, cls, ...kids) => h('a', { class: cls, href: wayTo(t, i), target: '_blank', rel: 'noopener', 'aria-label': `${i.name} 길찾기` }, ...kids);
 function nowCard(t) {
   const d = todayIdx(t); if (d < 0) return null;
@@ -29,7 +29,7 @@ document.addEventListener('visibilitychange', () => {
 function placeSheet(i) {
   const t = curTrip(), x = dt(t.start, i.day);
   openSheet(h('h2', {}, i.name), h('p', { class: 'meta' }, [`day ${i.day + 1} · ${md(x)}/${wd(x)}`, i.time, CATS[i.cat][0]].filter(Boolean).join(' · ')), i.memo && h('div', { class: 'memo' }, links(i.memo)),
-    hasLoc(i) ? h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => { sheet.close(); day = i.day; focusId = i.id; if (wide.matches) { drawMap(); map?.ease(i, 15); } else if (route[0] === 'map') render(); else go('map/' + t.id); } }, '지도에서 보기'), wayBtn(t, i, 'cta', '길찾기')) : h('p', {}, '위치가 없는 장소라 길찾기를 열 수 없어요.'),
+    hasLoc(i) ? h('div', { class: 'g2' }, h('button', { class: 'cta gray', onclick: () => { sheet.close(); day = i.day; focusId = i.id; if (wide.matches) { drawMap(); map?.ease(i, 15); } else { lookAt = i.id; fitKey = ''; if (route[0] === 'map') render(); else go('map/' + t.id); } } }, '지도에서 보기'), wayBtn(t, i, 'cta', '길찾기')) : h('p', {}, '위치가 없는 장소라 길찾기를 열 수 없어요.'),
     !t.lock && h('button', { class: 'opt mid', onclick: () => { const v = curTrip().items.find(y => y.id === i.id); if (!v || v.del) { sheet.close(); return toast('이미 삭제된 장소입니다'); } itemSheet(v); } }, '이름·시간·메모 수정'));
 }
 
@@ -56,10 +56,11 @@ function installCard() {
 }
 
 /* 겹친 핀 묶기 */
+const PIN_NEAR = 16; // 핀 지름은 26px. 살짝 겹친 것은 따로 두고, 번호를 읽기 어려울 만큼 겹칠 때만 묶는다
 function pinGroups(ps) {
   const out = [];
   for (const p of ps) {
-    const c = map.project(p.i), g = out.find(g => Math.hypot(g.c.x - c.x, g.c.y - c.y) < 28);
+    const c = map.project(p.i), g = out.find(g => Math.hypot(g.c.x - c.x, g.c.y - c.y) < PIN_NEAR);
     if (g) g.ps.push(p); else out.push({ c, ps: [p] });
   }
   return out;

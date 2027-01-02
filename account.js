@@ -237,7 +237,7 @@ function viewScreen(t) {
   if (!t || viewing.gone) return [[h('div', { class: 'bar' }, h('span', { class: 't' }, homeBtn())), h('div', { class: 'wrap home' }, h('div', { class: 'none', role: 'status' }, viewing?.gone || '일정을 불러오는 중…'))], null];
   const pc = wide.matches, host = h('div', { class: 'host' }), now = todayIdx(t);
   if (!pc && route[2] === 'map') { const ps = places(t, day);
-    return [[bar('view/' + route[1], h('span', { class: 't' }, h('b', {}, t.name), h('small', {}, period(t.start, dayCount(t))))), h('div', { class: 'full' }, host, locBtn()), h('div', { class: 'chips' }, dayChips(t, d => { day = d; focusId = null; render(); })),
+    return [[bar('view/' + route[1], h('span', { class: 't' }, h('b', {}, t.name), h('small', {}, period(t.start, dayCount(t))))), h('div', { class: 'full' }, host, locBtn()), h('div', { class: 'chips' }, dayChips(t, d => { day = d; focusId = null; fitKey = ''; render(); })),
       h('div', { class: 'cards' }, ps.length ? ps.map(({ i, no }) => h('div', { class: 'pc', 'data-pc': i.id }, h('span', { class: 'thumb', style: catColor(i.cat) }, svg(CATS[i.cat][2])), h('span', { class: 't' }, h('b', {}, `${no}. ${i.name}`), h('small', {}, [i.time, CATS[i.cat][0]].filter(Boolean).join(' · '))), hasLoc(i) && wayBtn(t, i, 'round', svg(ICON.route)))) : h('div', { class: 'none' }, '이 날은 적어 둔 장소가 없어요'))], host]; }
   const secs = [...Array(dayCount(t)).keys()].map(d => {
     const x = dt(t.start, d), list = dayItems(t, d), out = []; let no = 0, prev = null;
