@@ -93,7 +93,7 @@ const locKey = p => `${(+p.lat).toFixed(5)},${(+p.lng).toFixed(5)}@2`, gidOf = p
 function routeUrl(a, b) {
   if (inKorea(b)) return `https://map.kakao.com/link/to/${encodeURIComponent(b.name.replace(/[,/]/g, ' '))},${b.lat},${b.lng}`;
   // 구글 장소 번호가 있으면 함께 보낸다. 좌표만 보내면 구글 지도가 장소 대신 이름 없는 핀으로 연다
-  const at = (k, p) => `&${k}=${p.lat},${p.lng}` + (gidOf(p) ? `&${k}_place_id=${gidOf(p)}` : '');
+  const at = (k, p) => gidOf(p) ? `&${k}=${encodeURIComponent(p.name || '장소')}&${k}_place_id=${gidOf(p)}` : `&${k}=${p.lat},${p.lng}`; // 장소 번호가 있으면 좌표 대신 이름을 넣는다. 좌표를 넣으면 구글이 번호를 무시하고 그 좌표의 핀으로 연다(실제 구글에서 확인, 2027-01-03)
   return 'https://www.google.com/maps/dir/?api=1' + (a ? at('origin', a) : '') + at('destination', b);
 }
 function prevOf(t, i) { const p = stops(t, i.day).filter(x => hasLoc(x.i)), q = p[p.findIndex(x => x.i.id === i.id) - 1]; return q?.air === 'dep' ? undefined : q?.i; }
