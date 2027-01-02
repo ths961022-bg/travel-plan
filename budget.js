@@ -14,7 +14,7 @@ function budBox(t, sum) {
     return h('div', { class: 'bud' }, h('div', { class: 'e' }, i, h('span', {}, '원'), h('button', { onclick: budSave }, '저장')), h('small', {}, '비우고 저장하면 예산이 지워져요'));
   }
   const open = () => { budText = comma(curTrip().bud || 0); swapLive(); $('.bud input').focus(); };
-  if (!t.bud) return h('div', { class: 'bud no' }, h('button', { onclick: open }, '+ 예산 정하기'));
+  if (!t.bud) return h('div', { class: 'bud bud0' }, h('button', { onclick: open }, '+ 예산 정하기'));
   const left = t.bud - sum, over = left < 0 ? 'over' : null, p = sum * 100 / t.bud;
   return h('div', { class: 'bud' }, h('div', { class: 'l' }, h('span', {}, over ? '예산보다 더 썼어요' : '남은 돈'), h('b', { class: over }, won(Math.abs(left)))), h('div', { class: 'g' }, h('i', { class: over, style: `width:${Math.min(100, p)}%` })),
     h('div', { class: 'l' }, h('span', {}, `예산 ${won(t.bud)} 중 ${Math.round(p)}% 썼어요`), h('button', { 'aria-label': '예산 고치기', onclick: open }, '고치기')));

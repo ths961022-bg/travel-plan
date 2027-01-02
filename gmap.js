@@ -71,7 +71,7 @@ const findErr = e => /RESOURCE_EXHAUSTED|quota|OVER_QUERY|429/i.test(e?.message 
    구글이 준 이름과 위치는 견주어 보기만 하고 저장하지 않는다. 장소 검색 사용량(Text Search Pro)을 장소마다 한 번 쓴다. 한 번에 30곳까지만 찾는다. */
 function nameLike(a, b) { // 띄어쓰기와 표기 차이(도게쓰교·도게츠교)는 넘어가고, 다른 이름은 거른다
   const sq = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); a = sq(a); b = sq(b); if (a.length < 2 || b.length < 2) return false;
-  if (b.includes(a) || a.includes(b) && b.length * 2 >= a.length) return true;
+  if ((b.includes(a) || a.includes(b)) && Math.min(a.length, b.length) * 2 >= Math.max(a.length, b.length)) return true; // '카페'처럼 짧은 이름이 긴 가게 이름 속에 들어 있다고 같은 곳으로 보지 않는다
   let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1])); row = next; }
   return 1 - row[b.length] / Math.max(a.length, b.length) >= .6;
 }
