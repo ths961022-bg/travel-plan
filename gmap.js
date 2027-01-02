@@ -66,8 +66,9 @@ async function search({ q, cat, near }) {
 const findErr = e => /RESOURCE_EXHAUSTED|quota|OVER_QUERY|429/i.test(e?.message || '') ? '오늘 장소 검색 한도를 다 썼어요. 내일 다시 되고, 그동안은 이름만 적거나 지도에서 직접 찍을 수 있어요.' : '검색하지 못했어요. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.';
 
 /* 길찾기용 장소 번호: 구글 검색으로 넣지 않은 장소(파일로 받았거나 예전에 넣은 곳)는 좌표만 있어 길찾기가 이름 없는 핀으로 열린다.
-   여행을 열 때 이름으로 그 자리 가까이를 검색해, 이름이 비슷하고 1km 안에 있는 곳만 gid에 적어 둔다. 이름과 좌표는 바꾸지 않는다.
-   '숙소', '점심'처럼 지어 붙인 이름은 엉뚱한 곳이 잡히므로 이름이 비슷하지 않으면 붙이지 않고 '0'을 적어 다시 찾지 않는다.
+   여행을 열 때 이름으로 그 자리 가까이를 검색해, 이름이 비슷하고 1km 안에 있는 곳을 gid에 적어 둔다. 이름과 좌표는 바꾸지 않는다.
+   구글 이름과 다르게 적은 실제 장소(아라시야마 대나무숲)는 구글이 고른 300m 안의 곳을 붙인다(사용자 요청, 2027-01-03).
+   '숙소', '점심'처럼 지어 붙인 이름(plainName)은 이름이 비슷할 때만 붙이고, 아니면 '0'을 적어 이름이나 자리를 고칠 때까지 다시 찾지 않는다.
    구글이 준 이름과 위치는 견주어 보기만 하고 저장하지 않는다. 장소 검색 사용량(Text Search Pro)을 장소마다 한 번 쓴다. 한 번에 30곳까지만 찾는다. */
 function nameLike(a, b) { // 띄어쓰기와 표기 차이(도게쓰교·도게츠교)는 넘어가고, 다른 이름은 거른다
   const sq = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); a = sq(a); b = sq(b); if (a.length < 2 || b.length < 2) return false;
@@ -75,6 +76,8 @@ function nameLike(a, b) { // 띄어쓰기와 표기 차이(도게쓰교·도게�
   let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1])); row = next; }
   return 1 - row[b.length] / Math.max(a.length, b.length) >= .6;
 }
+const MADEUP = new Set('아침 점심 저녁 식사 밥 브런치 간식 야식 카페 커피 술 숙소 호텔 체크인 체크아웃 휴식 자유시간 자유 일정 쇼핑 이동 산책 관광 구경 식당 맛집 먹기 시간 집 예시 장소'.split(' '));
+const plainName = s => { const w = String(s || '').replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter(Boolean); return !w.length || MADEUP.has(w.at(-1)) || w.every(x => MADEUP.has(x)); }; // '점심', '난바 숙소'처럼 지어 붙인 이름. 구글이 아무 가게나 골라 주므로 이름이 비슷할 때만 붙인다
 let gidBusy = false;
 async function findIds(t) {
   const need = i => !i.del && isPlace(i) && hasLoc(i) && !i.pid && i.gl !== locKey(i) && !inKorea(i) && i.name && i.name !== '이름 없음';
@@ -84,7 +87,8 @@ async function findIds(t) {
       const a = t.items.find(i => i.id === id); if (!a || !need(a)) continue; const at = locKey(a), dy = .01, dx = dy / Math.cos(a.lat * Math.PI / 180); let g = '0';
       try {
         const r = await google.maps.places.Place.searchByText({ textQuery: name, fields: ['id', 'displayName', 'location'], maxResultCount: 5, language: 'ko', locationBias: { north: a.lat + dy, south: a.lat - dy, east: a.lng + dx, west: a.lng - dx } });
-        const p = (r.places || []).find(p => p.location && nameLike(name, p.displayName) && airKm(a, { lat: p.location.lat(), lng: p.location.lng() }) <= 1); if (p) g = p.id;
+        const far = p => p.location ? airKm(a, { lat: p.location.lat(), lng: p.location.lng() }) : 99, l = r.places || [];
+        const p = l.find(p => nameLike(name, p.displayName) && far(p) <= 1) || !plainName(name) && l.find(p => far(p) <= .3); if (p) g = p.id; // 이름이 비슷하면 1km, 이름이 달라도 실제 이름이면 구글이 고른 300m 안의 곳
       } catch { break; } // 한도나 연결 문제면 다음에 열 때 다시 찾는다
       const x = t.items.find(i => i.id === id); if (!x || x.del || x.pid || locKey(x) !== at || x.name !== name) continue;
       Object.assign(x, { gid: g, gl: at, u: x.u + 1 }); n++; if (g !== '0') hit++; // u는 1만 올려 그사이 고친 내용을 덮지 않게 한다
